@@ -16,7 +16,9 @@ The program runs interactively in the terminal. You start by configuring the int
 
 ## Running the Program
 
-Requires Python 3 (uses only the standard library: `random`, `time`, and `timeit`).
+Requires Python 3 (uses these standard libraries: `random`, `time`, and `timeit`).
+
+Instructions are given once program is run.
 
 ```
 python SmartLight.py
