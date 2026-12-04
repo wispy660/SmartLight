@@ -156,6 +156,7 @@ def set_lights(green_lane, cars_to_clear=2):
     for lane in intersection:
         if lane == green_lane:
             intersection[lane]['light_state'] = 'green'
+            print(f'>>> Light changed: Lane {green_lane} is now GREEN')
 
             # 1. Clear emergency vehicles first
             if intersection[lane]['ambulance']:
@@ -176,7 +177,6 @@ def set_lights(green_lane, cars_to_clear=2):
         else:
             intersection[lane]['light_state'] = 'red'
 
-    print(f'>>> Light changed: Lane {green_lane} is now GREEN')
     display_state()
 
 
