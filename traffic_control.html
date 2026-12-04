@@ -1,0 +1,3217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Tactical Traffic Control - T-Junction Commander</title>
+  <style>
+    :root {
+      --bg-dark: #0a0e17;
+      --panel-bg: rgba(18, 24, 38, 0.96);
+      --panel-border: #2a3b53;
+      --lane-a: #38bdf8;   /* Left / West */
+      --lane-b: #10b981;   /* Bottom / South (In-between stem) */
+      --lane-c: #ec4899;   /* Right / East */
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --green: #22c55e;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 8px 12px;
+      overflow-x: hidden;
+      touch-action: manipulation;
+    }
+
+    /* Stretched Expansive Container (Takes Full Advantage of Horizontal Screen Space) */
+    .game-app {
+      width: 96%;
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+    }
+
+    /* Header / HUD */
+    .header {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hearts-container {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .heart-icon {
+      font-size: 21px;
+      line-height: 1;
+      filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.7));
+    }
+
+    .top-stats {
+      display: flex;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .stat-pill {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+      padding: 4px 10px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .stat-val {
+      color: #38bdf8;
+    }
+
+    .stat-pill.flash-red {
+      animation: pillFlashRed 1.15s ease-out;
+    }
+    .stat-pill.flash-green {
+      animation: pillFlashGreen 1.15s ease-out;
+    }
+
+    @keyframes pillFlashRed {
+      0% { background: rgba(239, 68, 68, 0.85); border-color: #ef4444; box-shadow: 0 0 18px rgba(239, 68, 68, 0.9); }
+      100% { background: rgba(15, 23, 42, 0.85); border-color: #334155; box-shadow: none; }
+    }
+    @keyframes pillFlashGreen {
+      0% { background: rgba(34, 197, 94, 0.85); border-color: #22c55e; box-shadow: 0 0 18px rgba(34, 197, 94, 0.9); }
+      100% { background: rgba(15, 23, 42, 0.85); border-color: #334155; box-shadow: none; }
+    }
+
+    .icon-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #fff;
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: bold;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Environment / Theme Selector Bar */
+    .environment-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid #233044;
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+
+    .theme-select {
+      background: #1e293b;
+      color: #38bdf8;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* Expansive 3-Column Command Center Grid (Wider Feed & Telemetry, Flatter Center) */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 380px 1fr 280px;
+      gap: 14px;
+      align-items: start;
+      width: 100%;
+    }
+
+    @media (max-width: 1240px) {
+      .main-grid {
+        grid-template-columns: 320px 1fr 250px;
+        gap: 10px;
+      }
+    }
+
+    @media (max-width: 960px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+      .side-panel {
+        display: none !important;
+      }
+    }
+
+    /* Side Dashboard Panels */
+    .side-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    }
+
+    .side-panel-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 8px;
+    }
+
+    /* Expansive Mission Dispatch & Incident Feed */
+    .feed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 560px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .feed-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .feed-list::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+
+    .feed-item {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      animation: slideInLeft 0.25s ease;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+
+    .feed-item.alert-dispatch { 
+      border-left: 5px solid #38bdf8;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.08), #0f172a 45%);
+    }
+    .feed-item.alert-penalty { 
+      border-left: 5px solid #ef4444; 
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.1), #0f172a 45%);
+    }
+    .feed-item.alert-heal { 
+      border-left: 5px solid #22c55e; 
+      background: linear-gradient(90deg, rgba(34, 197, 94, 0.1), #0f172a 45%);
+    }
+    .feed-item.alert-crash { 
+      border-left: 5px solid #f97316; 
+      background: linear-gradient(90deg, rgba(249, 115, 22, 0.1), #0f172a 45%);
+    }
+
+    @keyframes slideInLeft {
+      from { opacity: 0; transform: translateX(-8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* Side Telemetry Cards */
+    .side-telemetry-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-left: 5px solid #64748b;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    }
+    .side-telemetry-card.card-a { 
+      border-left-color: var(--lane-a); 
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.06), #0f172a 45%);
+    }
+    .side-telemetry-card.card-b { 
+      border-left-color: var(--lane-b); 
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.06), #0f172a 45%);
+    }
+    .side-telemetry-card.card-c { 
+      border-left-color: var(--lane-c); 
+      background: linear-gradient(90deg, rgba(236, 72, 153, 0.06), #0f172a 45%);
+    }
+
+    .card-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .meter-bar {
+      height: 7px;
+      background: #1e293b;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      background: #22c55e;
+      transition: width 0.3s ease;
+    }
+
+    /* Center Stage Column */
+    .center-stage {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+
+    /* Phase Banner */
+    .phase-banner {
+      background: linear-gradient(90deg, #1e293b, #0f172a);
+      border: 1px solid #3b82f6;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 0 10px rgba(59, 130, 246, 0.25);
+      transition: all 0.3s ease;
+    }
+
+    .phase-banner.execution {
+      border-color: #22c55e;
+      background: linear-gradient(90deg, #064e3b, #022c22);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.4);
+    }
+
+    .phase-banner.urgent-timer {
+      border-color: #ef4444;
+      background: linear-gradient(90deg, #7f1d1d, #450a0a);
+      animation: alertPulse 0.6s infinite alternate;
+    }
+
+    @keyframes alertPulse {
+      0% { box-shadow: 0 0 6px rgba(239, 68, 68, 0.4); }
+      100% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.9); }
+    }
+
+    .timer-badge {
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-weight: 900;
+      color: #fde047;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Canvas Area */
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      background: #111827;
+      border: 2px solid var(--panel-border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+      cursor: default;
+    }
+
+    canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 700 / 560;
+      display: block;
+    }
+
+    /* Scenario Clear Overlay */
+    .wave-flash-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 35;
+      opacity: 0;
+      border-radius: 12px;
+    }
+    .wave-flash-overlay.flash-red {
+      background: radial-gradient(circle at center, rgba(239, 68, 68, 0.08) 30%, rgba(239, 68, 68, 0.55) 100%);
+      box-shadow: inset 0 0 44px rgba(239, 68, 68, 0.78);
+      animation: waveFadeOverlay 1.15s ease-out forwards;
+    }
+    .wave-flash-overlay.flash-green {
+      background: radial-gradient(circle at center, rgba(34, 197, 94, 0.08) 30%, rgba(34, 197, 94, 0.50) 100%);
+      box-shadow: inset 0 0 44px rgba(34, 197, 94, 0.75);
+      animation: waveFadeOverlay 1.15s ease-out forwards;
+    }
+    @keyframes waveFadeOverlay {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    .scenario-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(4px);
+      z-index: 45;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .scenario-overlay.active {
+      display: flex;
+      animation: fadeIn 0.25s ease-out;
+    }
+
+    .scenario-title {
+      font-size: 24px;
+      font-weight: 900;
+      color: #38bdf8;
+      letter-spacing: 0.5px;
+    }
+
+    .scenario-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    /* Controls Panel */
+    .controls-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    }
+
+    .sequence-display {
+      background: #0f172a;
+      border: 1px dashed #334155;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+    }
+
+    .sequence-slots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .seq-chip {
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 8px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .seq-chip:active {
+      cursor: grabbing;
+    }
+
+    .seq-chip.chip-a { border-left: 3px solid var(--lane-a); }
+    .seq-chip.chip-b { border-left: 3px solid var(--lane-b); }
+    .seq-chip.chip-c { border-left: 3px solid var(--lane-c); }
+    .seq-chip.chip-hold { border-left: 3px solid var(--warning); }
+
+    .seq-chip-remove {
+      color: #ef4444;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      margin-left: 2px;
+      padding: 0 3px;
+    }
+    .seq-chip-remove:hover {
+      color: #f87171;
+    }
+
+    .clear-seq-btn {
+      background: transparent;
+      border: none;
+      color: #ef4444;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 3px 6px;
+    }
+
+    /* Horizontal Bottom Controls Row (Eliminates Vertical Squeeze) */
+    .controls-bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 190px;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 640px) {
+      .controls-bottom-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Lane Choice Buttons */
+    .lane-selector-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr) 0.85fr;
+      gap: 6px;
+    }
+
+    .lane-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 4px;
+      color: white;
+      font-weight: 900;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+      transition: all 0.15s ease;
+    }
+
+    .lane-btn:active {
+      transform: translateY(2px);
+    }
+
+    .lane-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .lane-btn-a { background: linear-gradient(135deg, #0284c7, #0369a1); }
+    .lane-btn-b { background: linear-gradient(135deg, #059669, #047857); }
+    .lane-btn-c { background: linear-gradient(135deg, #db2777, #be185d); }
+    .lane-btn-hold { background: linear-gradient(135deg, #d97706, #b45309); }
+
+    .lane-btn-badge {
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(0,0,0,0.35);
+      padding: 2px 6px;
+      border-radius: 10px;
+    }
+
+    /* Execute Button (Horizontal alongside Lane Buttons) */
+    .execute-btn {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border: none;
+      color: white;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: 0.5px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s;
+      height: 100%;
+      min-height: 52px;
+    }
+
+    .execute-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .execute-btn:active {
+      transform: translateY(2px);
+    }
+
+    .execute-btn:disabled {
+      background: #334155;
+      color: #94a3b8;
+      box-shadow: none;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Toast */
+    .toast-warning {
+      position: absolute;
+      top: 50px;
+      left: 14px;
+      right: 14px;
+      background: rgba(220, 38, 38, 0.95);
+      border: 1px solid #f87171;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      z-index: 70;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+      animation: slideDown 0.25s ease-out;
+    }
+
+    @keyframes slideDown {
+      from { transform: translateY(-10px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* Screen-Covering Modals */
+    .modal-backdrop {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(8, 12, 22, 0.96);
+      backdrop-filter: blur(8px);
+      z-index: 100;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      animation: fadeIn 0.25s ease;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal-content {
+      background: #1e293b;
+      border: 2px solid #38bdf8;
+      border-radius: 16px;
+      padding: 26px 24px;
+      width: 100%;
+      max-width: 540px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 16px 45px rgba(0,0,0,0.85);
+      text-align: left;
+    }
+
+    .modal-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .briefing-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    .modal-action-btn {
+      border: none;
+      color: white;
+      font-size: 16px;
+      font-weight: 900;
+      padding: 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+      transition: all 0.15s ease;
+    }
+
+    .modal-action-btn:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-app">
+
+    <!-- Toast Warning Alert -->
+    <div id="toastWarning" class="toast-warning">
+      <span>⚠️</span>
+      <span id="toastMsg">Warning message here</span>
+    </div>
+
+    <!-- Header / HUD -->
+    <header class="header">
+      <div class="brand-title">
+        <span>🚦</span> T-Junction Commander
+      </div>
+
+      <div class="hearts-container" id="heartsContainer">
+        <!-- Rendered via JS -->
+      </div>
+
+      <div class="top-stats">
+        <div id="wavePill" class="stat-pill">
+          <span>🌊</span>
+          <span>W<span id="waveVal" class="stat-val">1</span></span>
+        </div>
+        <div class="stat-pill" title="Perfect Waves toward +0.5 Heart Recovery">
+          <span>💚</span>
+          <span><span id="perfectWavesVal" class="stat-val">0</span>/5</span>
+        </div>
+        <div class="stat-pill">
+          <span>⭐</span>
+          <span id="scoreVal" class="stat-val">0</span>
+        </div>
+      </div>
+
+      <div style="display:flex; gap: 6px;">
+        <button id="musicBtn" class="icon-btn" title="Toggle Background Music">🎵 Music</button>
+        <button id="muteBtn" class="icon-btn" title="Toggle All Sound">🔊</button>
+        <button id="drawerToggleBtn" class="icon-btn" title="Telemetry Info">📊 Stats</button>
+      </div>
+    </header>
+
+    <!-- Theme & Atmosphere Environment Bar -->
+    <div class="environment-bar">
+      <div>
+        <span>📍 Location: </span>
+        <select id="themeSelect" class="theme-select">
+          <option value="city">🏙️ Downtown City</option>
+          <option value="park">🌳 City Park</option>
+          <option value="beach">🏖️ Sunny Beach</option>
+          <option value="airport">✈️ Highway Airport</option>
+          <option value="mall">🏬 Shopping Mall</option>
+          <option value="amusement">🎡 Amusement Park</option>
+        </select>
+      </div>
+      <div>
+        <span>Cycle: </span>
+        <strong id="weatherLabel" style="color:#f59e0b;">☀️ Noon</strong>
+      </div>
+    </div>
+
+    <!-- Main 3-Column Layout (Utilizes Screen Width) -->
+    <div class="main-grid">
+
+      <!-- LEFT SIDE PANEL: Live Event & Incident Feed (Expansive 380px Column) -->
+      <aside class="side-panel">
+        <div class="side-panel-title">
+          <span style="display:flex; align-items:center; gap:6px;">📡 Mission & Incident Feed</span>
+          <span style="font-size:10px; color:#22c55e; font-weight:bold;">LIVE</span>
+        </div>
+        <div id="feedList" class="feed-list">
+          <div class="feed-item alert-dispatch">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="color:#f1f5f9;">System Initialized</strong>
+              <span style="font-size:10px; color:#64748b; font-weight:700;">Wave 1 • Online</span>
+            </div>
+            <span style="color:#cbd5e1; font-size:12px; margin-top:2px;">Intersection telemetry online. All lanes monitored. Ready for command.</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER COLUMN: Canvas & Planning Dashboard -->
+      <main class="center-stage">
+        <!-- Phase Banner with Countdown Timer -->
+        <div id="phaseBanner" class="phase-banner">
+          <span id="phaseTitle">⏸️ PLANNING (Wave 1 - Beginner)</span>
+          <div id="timerBadge" class="timer-badge">
+            <span>⏱️</span>
+            <span id="timerVal">60s</span>
+          </div>
+        </div>
+
+        <!-- Canvas Simulation Stage -->
+        <div class="canvas-wrapper">
+          <canvas id="trafficCanvas" width="700" height="560"></canvas>
+
+          <!-- Brief Red/Green Wave Flash Overlay -->
+          <div id="waveFlashOverlay" class="wave-flash-overlay"></div>
+
+          <!-- Scenario Clear Transition Overlay -->
+          <div id="scenarioOverlay" class="scenario-overlay">
+            <div class="scenario-title">🏁 SCENARIO CLEARED!</div>
+            <div id="scenarioSub" class="scenario-sub">Transitioning to next scenario...</div>
+          </div>
+        </div>
+
+        <!-- Controls Panel -->
+        <div class="controls-panel">
+          <!-- Sequence Builder Display with Drag & Removal -->
+          <div class="sequence-display">
+            <div class="sequence-slots" id="sequenceSlots">
+              <span style="font-size:11px; color:#64748b;">Plan: [Click lane button or canvas bubble]</span>
+            </div>
+            <button id="clearSeqBtn" class="clear-seq-btn">Clear Plan</button>
+          </div>
+
+          <!-- Horizontal Controls Row: Lane Buttons & Execute Button Side-by-Side -->
+          <div class="controls-bottom-row">
+            <div class="lane-selector-grid">
+              <button id="btnLaneA" class="lane-btn lane-btn-a">
+                <span>LANE A</span>
+                <span id="badgeA" class="lane-btn-badge">0 cars</span>
+              </button>
+              <button id="btnLaneB" class="lane-btn lane-btn-b">
+                <span>LANE B</span>
+                <span id="badgeB" class="lane-btn-badge">0 cars</span>
+              </button>
+              <button id="btnLaneC" class="lane-btn lane-btn-c">
+                <span>LANE C</span>
+                <span id="badgeC" class="lane-btn-badge">0 cars</span>
+              </button>
+              <button id="btnHold" class="lane-btn lane-btn-hold">
+                <span>HOLD</span>
+                <span class="lane-btn-badge">All Red</span>
+              </button>
+            </div>
+
+            <!-- Execute Button -->
+            <button id="btnExecute" class="execute-btn">
+              <span>🚀 EXECUTE PLAN</span>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT SIDE PANEL: Telemetry & Lane Meters -->
+      <aside class="side-panel">
+        <div class="side-panel-title">
+          <span>📊</span> Lane Telemetry
+        </div>
+
+        <div class="side-telemetry-card card-a">
+          <div class="card-row">
+            <strong>Lane A (West)</strong>
+            <span id="sideSignalA" style="font-weight:bold; color:#ef4444;">RED</span>
+          </div>
+          <div class="card-row">
+            <span>Queued: <strong id="sideCountA">0</strong> / 50</span>
+            <span id="sideBadgeA">Normal</span>
+          </div>
+          <div class="meter-bar">
+            <div id="sideMeterA" class="meter-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="side-telemetry-card card-b">
+          <div class="card-row">
+            <strong>Lane B (South)</strong>
+            <span id="sideSignalB" style="font-weight:bold; color:#ef4444;">RED</span>
+          </div>
+          <div class="card-row">
+            <span>Queued: <strong id="sideCountB">0</strong> / 50</span>
+            <span id="sideBadgeB">Normal</span>
+          </div>
+          <div class="meter-bar">
+            <div id="sideMeterB" class="meter-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="side-telemetry-card card-c">
+          <div class="card-row">
+            <strong>Lane C (East)</strong>
+            <span id="sideSignalC" style="font-weight:bold; color:#ef4444;">RED</span>
+          </div>
+          <div class="card-row">
+            <span>Queued: <strong id="sideCountC">0</strong> / 50</span>
+            <span id="sideBadgeC">Normal</span>
+          </div>
+          <div class="meter-bar">
+            <div id="sideMeterC" class="meter-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div style="font-size: 11px; color: #94a3b8; line-height: 1.45; margin-top: auto;">
+          💡 <strong>Tip:</strong> Click either the buttons below or the lane bubbles on the road to pick your signals!
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- INITIAL BRIEFING MODAL -->
+    <div id="briefingModal" class="modal-backdrop active">
+      <div class="modal-content">
+        <div class="modal-title" style="color:#38bdf8;">
+          <span>🚦</span> Welcome, Traffic Commander!
+        </div>
+
+        <div class="briefing-card">
+          <strong>🎯 Mission Objective:</strong>
+          Master the busy 3-way T-junction intersection.
+          Prevent 50-car gridlock, route emergencies safely, and survive advancing waves!
+        </div>
+
+        <div class="briefing-card">
+          <strong>📋 Layout & Protocol:</strong>
+          • <strong>Lanes:</strong> Lane A (West/Left), Lane B (South/In-between), Lane C (East/Right).<br>
+          • <strong>Heart Recovery:</strong> ❤️ Recover <strong>+0.5 heart</strong> after completing <strong>5 perfect waves</strong>!<br>
+          • <strong>Planning Timer:</strong> Starts at 60s and tightens on higher difficulties.<br>
+          • <strong>Difficulty Progression:</strong> Waves 1-4 (Beginner) ➔ 5-9 (Intermediate) ➔ 10-14 (Advanced) ➔ scales every 5 waves after 15 up to <strong>Wave 30 (MAX Difficulty &amp; 5-Step Sequences)</strong>.
+        </div>
+
+        <button id="btnStartGame" class="modal-action-btn" style="background: linear-gradient(135deg, #10b981, #059669);">
+          <span>CONTINUE TO TUTORIAL ➔</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- WAVE 1 TUTORIAL MODAL -->
+    <div id="tutorialModal" class="modal-backdrop">
+      <div class="modal-content" style="border-color:#38bdf8;">
+        <div class="modal-title" style="color:#38bdf8;">
+          <span>🎓</span> TUTORIAL: FIRST WAVE STRATEGY
+        </div>
+
+        <div class="briefing-card" style="font-size:14.5px;">
+          <strong>What lane should be the first to turn green?</strong><br><br>
+          <strong style="color:#facc15;">Remember these Golden Rules:</strong><br>
+          1. <strong>More cars should move</strong> to decongest heavy traffic.<br>
+          2. <span style="color:#38bdf8; font-weight:bold;">Police</span> and <span style="color:#ef4444; font-weight:bold;">Ambulance</span> always get top priority.<br>
+          3. <strong>NEVER give a green light</strong> to a lane that has a <span style="color:#f97316; font-weight:bold;">Crash</span>!<br><br>
+          <em>Inspect the cars on each lane and pick the heaviest lane to turn Green!</em>
+        </div>
+
+        <button id="btnCloseTutorial" class="modal-action-btn" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
+          <span>I'M READY - START PLANNING 🚦</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- MECHANIC & MILESTONE POPUP MODAL (Supports Queued Popups) -->
+    <div id="milestoneModal" class="modal-backdrop">
+      <div class="modal-content" style="border-color:#f59e0b;">
+        <div class="modal-title" id="milestoneTitle" style="color:#f59e0b;">
+          <span>🎖️</span> MECHANIC BRIEFING
+        </div>
+
+        <div class="briefing-card" id="milestoneBody">
+          <!-- Text dynamically inserted -->
+        </div>
+
+        <button id="btnMilestoneContinue" class="modal-action-btn" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);">
+          <span>UNDERSTOOD ➔</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="gameOverModal" class="modal-backdrop">
+      <div class="modal-content" style="border-color:#ef4444;">
+        <div class="modal-title" style="color:#ef4444;">
+          <span>💥</span> GRIDLOCK / DISASTER!
+        </div>
+        <div id="gameOverReason" style="font-size:13px; color:#fca5a5; background:rgba(239,68,68,0.15); padding:10px 14px; border-radius:8px; font-weight:600; line-height:1.45;">
+          Reason description
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px;">
+            <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; font-weight:700;">Waves Survived</div>
+            <div id="modalWaves" style="font-size:20px; font-weight:900; color:#38bdf8;">0</div>
+          </div>
+          <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px;">
+            <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; font-weight:700;">Final Score</div>
+            <div id="modalScore" style="font-size:20px; font-weight:900; color:#38bdf8;">0</div>
+          </div>
+          <div style="background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px; grid-column: span 2;">
+            <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; font-weight:700;">Personal High Score</div>
+            <div id="modalHighScore" style="font-size:22px; font-weight:900; color:#f59e0b;">0</div>
+          </div>
+        </div>
+
+        <button id="btnRestart" class="modal-action-btn" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);">
+          <span>🔄 PLAY AGAIN</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* =========================================================
+       AUDIO SYNTHESIZER (Pure Web Audio API - Zero External Files)
+       ========================================================= */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.musicEnabled = true;
+        this.musicPlaying = false;
+        this.musicGain = null;
+        this.musicFilter = null;
+        this.noiseBuffer = null;
+        this.schedulerTimer = null;
+        this.nextStepTime = 0;
+        this.stepIndex = 0;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            this.ctx = new AudioContext();
+            this._setupMusicBus();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        if (this.musicEnabled && !this.muted && !this.musicPlaying) {
+          this.startMusic();
+        }
+      }
+      _setupMusicBus() {
+        if (!this.ctx || this.musicGain) return;
+        this.musicFilter = this.ctx.createBiquadFilter();
+        this.musicFilter.type = 'lowpass';
+        this.musicFilter.frequency.setValueAtTime(1450, this.ctx.currentTime);
+        this.musicFilter.Q.setValueAtTime(0.6, this.ctx.currentTime);
+
+        this.musicGain = this.ctx.createGain();
+        const vol = (this.muted || !this.musicEnabled) ? 0 : 0.14;
+        this.musicGain.gain.setValueAtTime(vol, this.ctx.currentTime);
+
+        this.musicFilter.connect(this.musicGain);
+        this.musicGain.connect(this.ctx.destination);
+
+        // Prebuild subtle brush-shaker noise buffer
+        const bufSize = Math.floor(this.ctx.sampleRate * 0.08);
+        this.noiseBuffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+      }
+      updateMusicGain() {
+        if (!this.ctx || !this.musicGain) return;
+        const target = (this.muted || !this.musicEnabled) ? 0.0001 : 0.14;
+        this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+      }
+      startMusic() {
+        if (!this.ctx || this.musicPlaying || !this.musicEnabled || this.muted) return;
+        this._setupMusicBus();
+        this.updateMusicGain();
+        this.musicPlaying = true;
+        this.nextStepTime = this.ctx.currentTime + 0.1;
+
+        this.schedulerTimer = setInterval(() => {
+          if (!this.ctx || !this.musicEnabled || this.muted) return;
+          if (this.nextStepTime < this.ctx.currentTime - 0.1) {
+            this.nextStepTime = this.ctx.currentTime + 0.05;
+          }
+          while (this.nextStepTime < this.ctx.currentTime + 0.25) {
+            this._scheduleMusicStep(this.stepIndex, this.nextStepTime);
+            // 88 BPM eighth-note grid with gentle bossa swing
+            const baseEighth = 60 / 88 / 2;
+            const swingOffset = (this.stepIndex % 2 === 0) ? 0.014 : -0.014;
+            this.nextStepTime += baseEighth + swingOffset;
+            this.stepIndex = (this.stepIndex + 1) % 32; // 4-bar loop (8 eighths per bar)
+          }
+        }, 90);
+      }
+      stopMusic() {
+        this.musicPlaying = false;
+        if (this.schedulerTimer) {
+          clearInterval(this.schedulerTimer);
+          this.schedulerTimer = null;
+        }
+        this.updateMusicGain();
+      }
+      _playWarmVoice(freq, startTime, duration, peakGain, oscType = 'sine') {
+        if (!this.ctx || !this.musicFilter) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = oscType;
+          osc.frequency.setValueAtTime(freq, startTime);
+
+          gain.gain.setValueAtTime(0.0001, startTime);
+          gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+          osc.connect(gain);
+          gain.connect(this.musicFilter);
+          osc.start(startTime);
+          osc.stop(startTime + duration + 0.04);
+        } catch(e) {}
+      }
+      _playBrush(startTime, gainVal) {
+        if (!this.ctx || !this.noiseBuffer || !this.musicGain) return;
+        try {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const hp = this.ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(4200, startTime);
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(gainVal, startTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+          src.connect(hp);
+          hp.connect(gain);
+          gain.connect(this.musicGain);
+          src.start(startTime);
+          src.stop(startTime + 0.06);
+        } catch(e) {}
+      }
+      _scheduleMusicStep(step, t) {
+        if (this.muted || !this.musicEnabled) return;
+        // Smooth Elevator / Road-Cruise Progression: Fmaj9 -> Dm7 -> Gm9 -> C13
+        const bar = Math.floor(step / 8);
+        const stepInBar = step % 8;
+
+        const progressions = [
+          { bass: [87.31, 130.81], chord: [220.00, 261.63, 329.63, 392.00], melody: [523.25, 440.00, 392.00, 329.63] }, // Fmaj9
+          { bass: [73.42, 110.00], chord: [174.61, 220.00, 261.63, 329.63], melody: [440.00, 392.00, 349.23, 329.63] }, // Dm7
+          { bass: [98.00, 146.83], chord: [233.08, 293.66, 349.23, 440.00], melody: [466.16, 440.00, 392.00, 349.23] }, // Gm9
+          { bass: [130.81, 98.00], chord: [233.08, 293.66, 329.63, 440.00], melody: [392.00, 440.00, 523.25, 440.00] }  // C13
+        ];
+        const current = progressions[bar];
+
+        // 1. Warm Bass (bossa 1 & 3 + gentle pickup on 7)
+        if (stepInBar === 0) {
+          this._playWarmVoice(current.bass[0], t, 0.72, 0.34, 'sine');
+        } else if (stepInBar === 3) {
+          this._playWarmVoice(current.bass[1], t, 0.42, 0.24, 'sine');
+        } else if (stepInBar === 4) {
+          this._playWarmVoice(current.bass[0], t, 0.55, 0.28, 'sine');
+        } else if (stepInBar === 7) {
+          this._playWarmVoice(current.bass[1], t, 0.28, 0.20, 'sine');
+        }
+
+        // 2. Soft Rhodes / Electric Piano Chords (bossa syncopation: 0, 3, 6)
+        if (stepInBar === 0 || stepInBar === 3 || stepInBar === 6) {
+          const dur = (stepInBar === 0) ? 0.95 : (stepInBar === 3 ? 0.85 : 0.65);
+          const vol = (stepInBar === 0) ? 0.085 : 0.065;
+          current.chord.forEach((note, idx) => {
+            this._playWarmVoice(note, t + idx * 0.012, dur, vol, 'triangle');
+          });
+        }
+
+        // 3. Delicate Lounge Vibraphone Melody (sparse, airy)
+        if (stepInBar === 1) {
+          this._playWarmVoice(current.melody[0], t, 0.65, 0.075, 'sine');
+        } else if (stepInBar === 4) {
+          this._playWarmVoice(current.melody[1], t, 0.55, 0.065, 'sine');
+        } else if (stepInBar === 5 && bar % 2 === 1) {
+          this._playWarmVoice(current.melody[2], t, 0.50, 0.055, 'sine');
+        } else if (stepInBar === 7 && bar % 2 === 0) {
+          this._playWarmVoice(current.melody[3], t, 0.45, 0.05, 'sine');
+        }
+
+        // 4. Subtle Highway/Bossa Brush Shaker
+        this._playBrush(t, (stepInBar % 2 === 0) ? 0.032 : 0.018);
+      }
+      playTone(freq, type = 'sine', duration = 0.15, gainVal = 0.1) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch(e) {}
+      }
+      click() {
+        this.init();
+        this.playTone(600, 'sine', 0.08, 0.08);
+      }
+      whoosh() {
+        this.init();
+        this.playTone(350, 'triangle', 0.25, 0.1);
+      }
+      siren() {
+        this.init();
+        if (this.muted || !this.ctx) return;
+        this.playTone(750, 'sawtooth', 0.2, 0.08);
+        setTimeout(() => this.playTone(950, 'sawtooth', 0.2, 0.08), 220);
+      }
+      crash() {
+        this.init();
+        if (this.muted || !this.ctx) return;
+        this.playTone(120, 'square', 0.45, 0.25);
+        this.playTone(70, 'sawtooth', 0.6, 0.3);
+      }
+      heal() {
+        this.init();
+        if (this.muted || !this.ctx) return;
+        [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+          setTimeout(() => this.playTone(freq, 'sine', 0.2, 0.12), idx * 70);
+        });
+      }
+      success() {
+        this.init();
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((freq, idx) => {
+          setTimeout(() => this.playTone(freq, 'sine', 0.15, 0.1), idx * 80);
+        });
+      }
+      penalty() {
+        this.init();
+        this.playTone(180, 'sawtooth', 0.35, 0.2);
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    /* =========================================================
+       GAME STATE & CONFIGURATION
+       ========================================================= */
+    const CONFIG = {
+      MAX_CARS: 50,
+      CONGESTION_WARN: 32,
+      STEP_DURATION_MS: 2500,
+      CAR_CLEAR_RATE_MS: 260
+    };
+
+    const WEATHER_CYCLES = [
+      { id: 'noon', name: '☀️ Noon', ambient: 'rgba(255, 255, 255, 0)', roadTint: '#242c3b' },
+      { id: 'afternoon', name: '🌤️ Afternoon', ambient: 'rgba(251, 191, 36, 0.06)', roadTint: '#232938' },
+      { id: 'evening', name: '🌅 Evening Sunset', ambient: 'rgba(244, 63, 94, 0.12)', roadTint: '#202230' },
+      { id: 'night', name: '🌙 Night Lights', ambient: 'rgba(10, 15, 30, 0.5)', roadTint: '#141824' },
+      { id: 'morning', name: '🌄 Morning Sunrise', ambient: 'rgba(245, 158, 11, 0.1)', roadTint: '#252a36' },
+      { id: 'rain', name: '🌧️ Heavy Rain', ambient: 'rgba(56, 189, 248, 0.1)', roadTint: '#1c222e' },
+      { id: 'snow', name: '❄️ Cold Snow', ambient: 'rgba(241, 245, 249, 0.14)', roadTint: '#222938' }
+    ];
+
+    const LOCATION_THEMES = ['city', 'park', 'beach', 'airport', 'mall', 'amusement'];
+
+    const GameState = {
+      hearts: 3.0,
+      score: 0,
+      wave: 1,
+      highScore: parseInt(localStorage.getItem('traffic_commander_highscore') || '0', 10),
+      isGameOver: false,
+      phase: 'PLANNING',
+      isMultiStageWave: false,
+      stageNumber: 1,
+
+      locationTheme: LOCATION_THEMES[Math.floor(Math.random() * LOCATION_THEMES.length)],
+      weatherIndex: 0,
+
+      planningTimerMax: 60,
+      planningTimerRemaining: 60,
+      planningTimerInterval: null,
+
+      penaltiesThisTurn: 0,
+      wrongMoveThisExecution: false,
+      wasLastExecutionPerfect: false,
+      perfectWavesCount: 0,
+      stage1Perfect: true,
+
+      // Lanes:
+      // A = Left (West)
+      // B = Middle / Bottom (South)
+      // C = Right (East)
+      lanes: {
+        A: { id: 'A', name: 'Lane A', count: 7, emergency: null, crash: false, recentlyCrashed: false, turnsWaiting: 0, signal: 'RED', sublanes: [[], []], slideOffsets: [0, 0] },
+        B: { id: 'B', name: 'Lane B', count: 5, emergency: null, crash: false, recentlyCrashed: false, turnsWaiting: 0, signal: 'RED', sublanes: [[], []], slideOffsets: [0, 0] },
+        C: { id: 'C', name: 'Lane C', count: 4, emergency: null, crash: false, recentlyCrashed: false, turnsWaiting: 0, signal: 'RED', sublanes: [[], []], slideOffsets: [0, 0] }
+      },
+
+      plannedSequence: [],
+      maxSteps: 1,
+      currentStepIdx: 0,
+
+      seenMechanics: {
+        ambulance: false,
+        police: false,
+        crash: false,
+        wave5: false,
+        wave10: false,
+        wave15: false,
+        wave20: false,
+        wave25: false,
+        wave30: false
+      },
+
+      movingCars: [],
+      smokeParticles: []
+    };
+
+    // Modal Queue to prevent popups overriding each other
+    const modalQueue = [];
+
+    /* =========================================================
+       DOM REFERENCES
+       ========================================================= */
+    const canvas = document.getElementById('trafficCanvas');
+    const ctx = canvas.getContext('2d');
+    const heartsContainer = document.getElementById('heartsContainer');
+    const wavePill = document.getElementById('wavePill');
+    const waveVal = document.getElementById('waveVal');
+    const perfectWavesVal = document.getElementById('perfectWavesVal');
+    const waveFlashOverlay = document.getElementById('waveFlashOverlay');
+    const scoreVal = document.getElementById('scoreVal');
+    const phaseBanner = document.getElementById('phaseBanner');
+    const phaseTitle = document.getElementById('phaseTitle');
+    const timerBadge = document.getElementById('timerBadge');
+    const timerVal = document.getElementById('timerVal');
+    const sequenceSlots = document.getElementById('sequenceSlots');
+    const btnExecute = document.getElementById('btnExecute');
+    const clearSeqBtn = document.getElementById('clearSeqBtn');
+    const musicBtn = document.getElementById('musicBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const toastWarning = document.getElementById('toastWarning');
+    const toastMsg = document.getElementById('toastMsg');
+    const scenarioOverlay = document.getElementById('scenarioOverlay');
+    const scenarioSub = document.getElementById('scenarioSub');
+    const themeSelect = document.getElementById('themeSelect');
+    const weatherLabel = document.getElementById('weatherLabel');
+    const feedList = document.getElementById('feedList');
+
+    // Side Telemetry DOM
+    const sideSignalA = document.getElementById('sideSignalA');
+    const sideSignalB = document.getElementById('sideSignalB');
+    const sideSignalC = document.getElementById('sideSignalC');
+    const sideCountA = document.getElementById('sideCountA');
+    const sideCountB = document.getElementById('sideCountB');
+    const sideCountC = document.getElementById('sideCountC');
+    const sideBadgeA = document.getElementById('sideBadgeA');
+    const sideBadgeB = document.getElementById('sideBadgeB');
+    const sideBadgeC = document.getElementById('sideBadgeC');
+    const sideMeterA = document.getElementById('sideMeterA');
+    const sideMeterB = document.getElementById('sideMeterB');
+    const sideMeterC = document.getElementById('sideMeterC');
+
+    // Modals
+    const briefingModal = document.getElementById('briefingModal');
+    const btnStartGame = document.getElementById('btnStartGame');
+    const tutorialModal = document.getElementById('tutorialModal');
+    const btnCloseTutorial = document.getElementById('btnCloseTutorial');
+    const milestoneModal = document.getElementById('milestoneModal');
+    const milestoneTitle = document.getElementById('milestoneTitle');
+    const milestoneBody = document.getElementById('milestoneBody');
+    const btnMilestoneContinue = document.getElementById('btnMilestoneContinue');
+    const gameOverModal = document.getElementById('gameOverModal');
+    const gameOverReason = document.getElementById('gameOverReason');
+    const modalWaves = document.getElementById('modalWaves');
+    const modalScore = document.getElementById('modalScore');
+    const modalHighScore = document.getElementById('modalHighScore');
+    const btnRestart = document.getElementById('btnRestart');
+
+    // Controls
+    const btnLaneA = document.getElementById('btnLaneA');
+    const btnLaneB = document.getElementById('btnLaneB');
+    const btnLaneC = document.getElementById('btnLaneC');
+    const btnHold = document.getElementById('btnHold');
+    const badgeA = document.getElementById('badgeA');
+    const badgeB = document.getElementById('badgeB');
+    const badgeC = document.getElementById('badgeC');
+
+    /* =========================================================
+       CANVAS RENDERING ENGINE (700x560 Coordinates)
+       ========================================================= */
+    const CW = 700;
+    const CH = 560;
+
+    const ROAD_W = 150;
+    const CENTER_X = CW / 2;   // 350
+    const CENTER_Y = 240;      // 240
+
+    // Clickable Bounding Boxes for In-Map Lane Bubbles
+    const BubbleBoxes = {
+      A: { x: 55, y: (CENTER_Y + ROAD_W/2 + 26) - 18, w: 150, h: 36 },
+      B: { x: (CENTER_X - 100) - 75, y: (CH - 55) - 18, w: 150, h: 36 },
+      C: { x: (CW - 130) - 75, y: (CENTER_Y - ROAD_W/2 - 26) - 18, w: 150, h: 36 }
+    };
+
+    function renderIntersection() {
+      ctx.clearRect(0, 0, CW, CH);
+
+      // 1. Draw Detailed Location Scenery
+      drawDetailedLocationScenery();
+
+      // 2. Draw Roads
+      const curWeather = WEATHER_CYCLES[GameState.weatherIndex];
+      ctx.fillStyle = curWeather.roadTint;
+      ctx.fillRect(0, CENTER_Y - ROAD_W/2, CW, ROAD_W);
+      ctx.fillRect(CENTER_X - ROAD_W/2, CENTER_Y - ROAD_W/2, ROAD_W, CH - (CENTER_Y - ROAD_W/2));
+
+      // 3. Yellow Medians
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(0, CENTER_Y);
+      ctx.lineTo(CENTER_X - ROAD_W/2, CENTER_Y);
+      ctx.moveTo(CENTER_X + ROAD_W/2, CENTER_Y);
+      ctx.lineTo(CW, CENTER_Y);
+      ctx.moveTo(CENTER_X, CENTER_Y + ROAD_W/2);
+      ctx.lineTo(CENTER_X, CH);
+      ctx.stroke();
+
+      // 4. White Dashed Lines
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath();
+      ctx.moveTo(0, CENTER_Y + ROAD_W/4);
+      ctx.lineTo(CENTER_X - ROAD_W/2, CENTER_Y + ROAD_W/4);
+      ctx.moveTo(CENTER_X + ROAD_W/2, CENTER_Y - ROAD_W/4);
+      ctx.lineTo(CW, CENTER_Y - ROAD_W/4);
+      ctx.moveTo(CENTER_X + ROAD_W/4, CENTER_Y + ROAD_W/2);
+      ctx.lineTo(CENTER_X + ROAD_W/4, CH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 5. White Stop Lines
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(CENTER_X - ROAD_W/2 - 7, CENTER_Y, 7, ROAD_W/2);      // Lane A
+      ctx.fillRect(CENTER_X, CENTER_Y + ROAD_W/2, ROAD_W/2, 7);          // Lane B (Bottom)
+      ctx.fillRect(CENTER_X + ROAD_W/2, CENTER_Y - ROAD_W/2, 7, ROAD_W/2);  // Lane C (Right)
+
+      // 6. Directional Turn Arrows
+      drawDirectionalArrows();
+
+      // 7. Pedestrian Crossings (Zebra)
+      drawZebraCrossings();
+
+      // 8. Traffic Light Posts
+      drawTrafficLightPost('A', CENTER_X - ROAD_W/2 - 25, CENTER_Y - ROAD_W/2 - 32, GameState.lanes.A.signal);
+      drawTrafficLightPost('B', CENTER_X + ROAD_W/2 + 30, CENTER_Y + ROAD_W/2 + 45, GameState.lanes.B.signal);
+      drawTrafficLightPost('C', CENTER_X + ROAD_W/2 + 25, CENTER_Y - ROAD_W/2 - 32, GameState.lanes.C.signal);
+
+      // 9. Queued Vehicles in Dual Lines (Front-First alignment)
+      drawDualQueue('A');
+      drawDualQueue('B');
+      drawDualQueue('C');
+
+      // 10. Moving Vehicles
+      drawMovingCars();
+
+      // 11. Crash Smoke Particles
+      drawSmokeParticles();
+
+      // 12. Dynamic Atmospheric Weather
+      drawAtmosphericWeather(curWeather);
+
+      // 13. Dynamic Sun / Moon in Top-Right Corner
+      drawCelestialBody(curWeather);
+
+      // 14. Large Clickable In-Map UI Bubbles (No abbreviations)
+      drawLargeLaneBubble('A', BubbleBoxes.A.x + 75, BubbleBoxes.A.y + 18);
+      drawLargeLaneBubble('B', BubbleBoxes.B.x + 75, BubbleBoxes.B.y + 18);
+      drawLargeLaneBubble('C', BubbleBoxes.C.x + 75, BubbleBoxes.C.y + 18);
+    }
+
+    /* Detailed Scenery: Airport, Mall, Amusement Park, City, Park, Beach */
+    function drawDetailedLocationScenery() {
+      const theme = GameState.locationTheme;
+
+      if (theme === 'city') {
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(0, 0, CW, CH);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, CW, CENTER_Y - ROAD_W/2);
+
+        const towers = [
+          { x: 25, w: 70, h: 105 }, { x: 110, w: 85, h: 135 },
+          { x: 215, w: 65, h: 95 }, { x: 420, w: 90, h: 130 },
+          { x: 530, w: 75, h: 115 }, { x: 625, w: 65, h: 90 }
+        ];
+
+        towers.forEach(t => {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(t.x, (CENTER_Y - ROAD_W/2) - t.h, t.w, t.h);
+          ctx.fillStyle = '#fde047';
+          for (let wy = (CENTER_Y - ROAD_W/2) - t.h + 12; wy < (CENTER_Y - ROAD_W/2) - 10; wy += 14) {
+            for (let wx = t.x + 8; wx < t.x + t.w - 8; wx += 12) {
+              if ((wx + wy) % 5 !== 0) ctx.fillRect(wx, wy, 5, 7);
+            }
+          }
+        });
+
+      } else if (theme === 'park') {
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(0, 0, CW, CH);
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(0, 0, CW, CENTER_Y - ROAD_W/2);
+
+        for (let tx = 25; tx < CW; tx += 65) {
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(tx, CENTER_Y - ROAD_W/2 - 40, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(tx + 5, CENTER_Y - ROAD_W/2 - 45, 18, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+      } else if (theme === 'beach') {
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(0, 0, CW, CH);
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(0, 0, CW, CENTER_Y - ROAD_W/2 - 25);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(0, CENTER_Y - ROAD_W/2 - 28, CW, 6);
+
+        [80, 240, 460, 620].forEach(px => {
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(px - 3, CENTER_Y - ROAD_W/2 - 60, 6, 40);
+          ctx.fillStyle = '#16a34a';
+          ctx.beginPath();
+          ctx.arc(px, CENTER_Y - ROAD_W/2 - 65, 20, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+      } else if (theme === 'airport') {
+        // Detailed Airport Tarmac, Control Tower, Runway Lights & Airplanes
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, CW, CH);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, CW, CENTER_Y - ROAD_W/2);
+
+        // Runway Centerline & Piano Key Threshold Marks
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        for (let k = 10; k < 80; k += 10) {
+          ctx.fillRect(k, 30, 6, 25);
+        }
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([18, 12]);
+        ctx.beginPath();
+        ctx.moveTo(90, 42);
+        ctx.lineTo(CW - 100, 42);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Runway Edge Lights
+        for (let lx = 30; lx < CW - 100; lx += 45) {
+          ctx.fillStyle = (lx % 90 === 0) ? '#f59e0b' : '#38bdf8';
+          ctx.beginPath(); ctx.arc(lx, 15, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(lx, 70, 3, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Air Traffic Control Tower
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(520, 15, 20, 75);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(512, 10, 36, 16); // cab glass
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(530, 6, 6, 0, Math.PI * 2); ctx.fill(); // radar dish
+
+        // Commercial Jet Silhouette
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(260, 42, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(235, 38, 48, 8);
+        ctx.fillRect(250, 16, 12, 52); // wings
+        ctx.fillRect(233, 26, 6, 32);  // tail
+
+      } else if (theme === 'mall') {
+        // Detailed Shopping Mall Plaza with Skylight & Parking Stalls
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, CW, CH);
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 0, CW, CENTER_Y - ROAD_W/2);
+
+        // Mall Facade & Illuminated Entrance
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(80, 15, 540, 75);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(160, 25, 380, 24); // Glass Atrium
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🏬 METROPLEX SHOPPING MALL & PLAZA', CENTER_X, 42);
+
+        // Parking bays with parked cars
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        for (let bx = 100; bx < 600; bx += 32) {
+          ctx.strokeRect(bx, 58, 22, 28);
+          if (bx % 64 === 0) {
+            ctx.fillStyle = '#f43f5e';
+            ctx.fillRect(bx + 4, 62, 14, 20); // parked car
+          }
+        }
+
+      } else if (theme === 'amusement') {
+        // Detailed Amusement Park with Big Top Tent & Roller Coaster
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(0, 0, CW, CH);
+
+        ctx.fillStyle = '#312e81';
+        ctx.fillRect(0, 0, CW, CENTER_Y - ROAD_W/2);
+
+        // Big Top Circus Tent Canopy (Red & White Stripes)
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(420, 20); ctx.lineTo(370, 75); ctx.lineTo(470, 75); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(420, 20); ctx.lineTo(395, 75); ctx.lineTo(445, 75); ctx.closePath();
+        ctx.fill();
+
+        // Ferris Wheel
+        ctx.strokeStyle = '#ec4899';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(150, 48, 38, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+          const gx = 150 + Math.cos(a) * 38;
+          const gy = 48 + Math.sin(a) * 38;
+          ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Roller Coaster Track & Carts
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(220, 80);
+        ctx.bezierCurveTo(260, 10, 300, 90, 350, 30);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(275, 42, 14, 8); // coaster car
+      }
+
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, CENTER_Y - ROAD_W/2);
+      ctx.lineTo(CW, CENTER_Y - ROAD_W/2);
+      ctx.stroke();
+    }
+
+    /* Dynamic Sun / Moon in Top-Right Corner */
+    function drawCelestialBody(weather) {
+      const cx = CW - 45;
+      const cy = 35;
+
+      if (weather.id === 'noon') {
+        // Radiant Sun
+        ctx.fillStyle = '#facc15';
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // Rays
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22);
+          ctx.lineTo(cx + Math.cos(a) * 28, cy + Math.sin(a) * 28);
+          ctx.stroke();
+        }
+
+      } else if (weather.id === 'afternoon') {
+        // Warm Amber Sun
+        ctx.fillStyle = '#fbbf24';
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+
+      } else if (weather.id === 'evening') {
+        // Red-Pink Sunset Orb
+        ctx.fillStyle = '#f43f5e';
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.arc(cx, cy + 4, 19, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+
+      } else if (weather.id === 'night') {
+        // Glowing Crescent Moon
+        ctx.fillStyle = '#e2e8f0';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 16, 0.4, Math.PI * 1.6);
+        ctx.arc(cx + 8, cy - 2, 14, Math.PI * 1.5, 0.5, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+      } else if (weather.id === 'morning') {
+        // Peach Sunrise Sun
+        ctx.fillStyle = '#fb923c';
+        ctx.shadowColor = '#fb923c';
+        ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.arc(cx, cy + 6, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+
+      } else if (weather.id === 'rain') {
+        // Dark Storm Cloud
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(cx - 10, cy + 4, 12, 0, Math.PI * 2);
+        ctx.arc(cx + 6, cy - 2, 14, 0, Math.PI * 2);
+        ctx.arc(cx + 18, cy + 6, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+      } else if (weather.id === 'snow') {
+        // Ice Crystal Snowflake
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 2.5;
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 3) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16);
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawZebraCrossings() {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      for (let dy = 0; dy < ROAD_W; dy += 18) {
+        ctx.fillRect(CENTER_X - ROAD_W/2 - 34, CENTER_Y - ROAD_W/2 + dy, 18, 9);
+      }
+      for (let dy = 0; dy < ROAD_W; dy += 18) {
+        ctx.fillRect(CENTER_X + ROAD_W/2 + 16, CENTER_Y - ROAD_W/2 + dy, 18, 9);
+      }
+      for (let dx = 0; dx < ROAD_W; dx += 18) {
+        ctx.fillRect(CENTER_X - ROAD_W/2 + dx, CENTER_Y + ROAD_W/2 + 16, 9, 18);
+      }
+    }
+
+    function drawDirectionalArrows() {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+
+      // Lane A:
+      ctx.fillText('➔ To C', CENTER_X - ROAD_W/2 - 65, CENTER_Y + ROAD_W/4 - 8);
+      ctx.fillText('⤵ To B', CENTER_X - ROAD_W/2 - 65, CENTER_Y + 3*ROAD_W/4 - 8);
+
+      // Lane B (South / Middle):
+      ctx.fillText('⤹ To A', CENTER_X + ROAD_W/8, CENTER_Y + ROAD_W/2 + 65);
+      ctx.fillText('⤸ To C', CENTER_X + 3*ROAD_W/8, CENTER_Y + ROAD_W/2 + 65);
+
+      // Lane C (East / Right):
+      ctx.fillText('⤷ To B', CENTER_X + ROAD_W/2 + 65, CENTER_Y - ROAD_W/4 + 14);
+      ctx.fillText('⬅ To A', CENTER_X + ROAD_W/2 + 65, CENTER_Y - 3*ROAD_W/4 + 14);
+    }
+
+    function drawTrafficLightPost(laneId, x, y, signal) {
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x - 14, y - 35, 28, 70, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      let labelColor = '#38bdf8';
+      if (laneId === 'B') labelColor = '#10b981';
+      if (laneId === 'C') labelColor = '#ec4899';
+
+      ctx.fillStyle = labelColor;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`LANE ${laneId}`, x, y - 40);
+
+      const isRed = signal === 'RED';
+      const isYellow = signal === 'YELLOW' || signal === 'HOLD';
+      const isGreen = signal === 'GREEN';
+      const isFlicker = signal === 'FLICKER' && (Math.floor(Date.now() / 250) % 2 === 0);
+
+      ctx.fillStyle = (isRed || (isFlicker && !isYellow)) ? '#ef4444' : '#450a0a';
+      if (isRed) { ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 10; }
+      ctx.beginPath(); ctx.arc(x, y - 19, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = (isYellow || isFlicker) ? '#f59e0b' : '#451a03';
+      if (isYellow || isFlicker) { ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 10; }
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = isGreen ? '#22c55e' : '#052e16';
+      if (isGreen) { ctx.shadowColor = '#22c55e'; ctx.shadowBlur = 12; }
+      ctx.beginPath(); ctx.arc(x, y + 19, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    /* Sync per-sublane vehicle arrays with lane.count (new arrivals always join the back) */
+    function syncLaneQueues(laneId) {
+      const lane = GameState.lanes[laneId];
+      if (!lane.sublanes) lane.sublanes = [[], []];
+      if (!lane.slideOffsets) lane.slideOffsets = [0, 0];
+
+      let currentTotal = lane.sublanes[0].length + lane.sublanes[1].length;
+      while (currentTotal < lane.count) {
+        const targetSub = (lane.sublanes[0].length <= lane.sublanes[1].length) ? 0 : 1;
+        lane.sublanes[targetSub].push({ seed: Math.floor(Math.random() * 12) });
+        currentTotal++;
+      }
+      while (currentTotal > lane.count) {
+        const dropSub = (lane.sublanes[1].length >= lane.sublanes[0].length) ? 1 : 0;
+        if (lane.sublanes[dropSub].length > 0) {
+          lane.sublanes[dropSub].pop();
+        }
+        currentTotal--;
+      }
+    }
+
+    /* Dual Queue Drawn Front-First (Front cars clear first, rear cars slide forward) */
+    function drawDualQueue(laneId) {
+      syncLaneQueues(laneId);
+      const lane = GameState.lanes[laneId];
+      const frontSublane = (lane.sublanes[0].length > 0) ? 0 : 1;
+
+      for (let sublaneIndex = 0; sublaneIndex < 2; sublaneIndex++) {
+        if (lane.slideOffsets[sublaneIndex] > 0.5) {
+          lane.slideOffsets[sublaneIndex] *= 0.72;
+        } else {
+          lane.slideOffsets[sublaneIndex] = 0;
+        }
+
+        const arr = lane.sublanes[sublaneIndex];
+        const maxRows = Math.min(arr.length, 6);
+        const slide = lane.slideOffsets[sublaneIndex];
+
+        for (let row = 0; row < maxRows; row++) {
+          const offset = 26 + row * 28 + slide;
+          let vx, vy, angle = 0;
+
+          if (laneId === 'A') {
+            vx = (CENTER_X - ROAD_W/2) - offset;
+            vy = CENTER_Y + (sublaneIndex === 0 ? ROAD_W/8 : 3*ROAD_W/8);
+            angle = 0;
+          } else if (laneId === 'B') {
+            vx = CENTER_X + (sublaneIndex === 0 ? ROAD_W/8 : 3*ROAD_W/8);
+            vy = (CENTER_Y + ROAD_W/2) + offset;
+            angle = -Math.PI / 2;
+          } else if (laneId === 'C') {
+            vx = (CENTER_X + ROAD_W/2) + offset;
+            vy = CENTER_Y - (sublaneIndex === 0 ? ROAD_W/8 : 3*ROAD_W/8);
+            angle = Math.PI;
+          }
+
+          let type = 'car';
+          if (row === 0 && sublaneIndex === frontSublane && lane.crash) {
+            type = 'crash';
+          } else if (row === 0 && sublaneIndex === frontSublane && lane.emergency) {
+            type = lane.emergency;
+          }
+
+          drawVehicle(vx, vy, angle, type, arr[row].seed);
+        }
+      }
+    }
+
+    function drawVehicle(x, y, angle, type, seed = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      const carColors = ['#38bdf8', '#818cf8', '#fbbf24', '#f43f5e', '#a3e635', '#fb923c'];
+      const color = carColors[seed % carColors.length];
+
+      if (type === 'ambulance') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-14, -8, 28, 16);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-2, -6, 4, 12);
+        ctx.fillRect(-6, -2, 12, 4);
+
+        const flash = Math.floor(Date.now() / 140) % 2 === 0;
+        ctx.fillStyle = flash ? '#ef4444' : '#38bdf8';
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+
+      } else if (type === 'police') {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-13, -7, 26, 14);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-5, -7, 10, 14);
+
+        const flash = Math.floor(Date.now() / 140) % 2 === 0;
+        ctx.fillStyle = flash ? '#38bdf8' : '#ef4444';
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.shadowBlur = 0;
+
+      } else if (type === 'crash') {
+        ctx.rotate(0.38);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(-12, -7, 24, 14);
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(-4, -6, 8, 12);
+
+        if (Math.floor(Date.now() / 250) % 2 === 0) {
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath(); ctx.arc(-9, -6, 3, 0, Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(9, 6, 3, 0, Math.PI*2); ctx.fill();
+        }
+
+      } else {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(-12, -7, 24, 14, 3);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-3, -5, 6, 10);
+
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(10, -6, 2, 2);
+        ctx.fillRect(10, 4, 2, 2);
+      }
+
+      ctx.restore();
+    }
+
+    function drawMovingCars() {
+      for (let i = GameState.movingCars.length - 1; i >= 0; i--) {
+        const mc = GameState.movingCars[i];
+        mc.progress += mc.speed;
+
+        let curX, curY, curAngle;
+
+        if (mc.isTurning) {
+          const t = mc.progress;
+          curX = (1-t)*(1-t)*mc.startX + 2*(1-t)*t*mc.ctrlX + t*t*mc.targetX;
+          curY = (1-t)*(1-t)*mc.startY + 2*(1-t)*t*mc.ctrlY + t*t*mc.targetY;
+          curAngle = mc.startAngle + (mc.targetAngle - mc.startAngle) * t;
+        } else {
+          curX = mc.startX + (mc.targetX - mc.startX) * mc.progress;
+          curY = mc.startY + (mc.targetY - mc.startY) * mc.progress;
+          curAngle = mc.angle;
+        }
+
+        drawVehicle(curX, curY, curAngle, mc.type, mc.seed);
+
+        if (mc.progress >= 1.0) {
+          GameState.movingCars.splice(i, 1);
+        }
+      }
+    }
+
+    function drawSmokeParticles() {
+      ['A', 'B', 'C'].forEach(id => {
+        if (GameState.lanes[id].crash) {
+          if (Math.random() < 0.3) {
+            let sx, sy;
+            if (id === 'A') { sx = CENTER_X - ROAD_W/2 - 25; sy = CENTER_Y + ROAD_W/4; }
+            if (id === 'B') { sx = CENTER_X + ROAD_W/4; sy = CENTER_Y + ROAD_W/2 + 25; }
+            if (id === 'C') { sx = CENTER_X + ROAD_W/2 + 25; sy = CENTER_Y - ROAD_W/4; }
+
+            GameState.smokeParticles.push({
+              x: sx + (Math.random() - 0.5) * 10,
+              y: sy + (Math.random() - 0.5) * 10,
+              vx: (Math.random() - 0.5) * 0.8,
+              vy: -0.9 - Math.random() * 0.8,
+              radius: 4 + Math.random() * 4,
+              alpha: 0.85
+            });
+          }
+        }
+      });
+
+      for (let i = GameState.smokeParticles.length - 1; i >= 0; i--) {
+        const p = GameState.smokeParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.radius += 0.16;
+        p.alpha -= 0.016;
+
+        if (p.alpha <= 0) {
+          GameState.smokeParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.fillStyle = `rgba(148, 163, 184, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawAtmosphericWeather(weather) {
+      if (weather.ambient !== 'rgba(255, 255, 255, 0)') {
+        ctx.fillStyle = weather.ambient;
+        ctx.fillRect(0, 0, CW, CH);
+      }
+
+      if (weather.id === 'night') {
+        const gradient = ctx.createRadialGradient(CENTER_X, CENTER_Y, 20, CENTER_X, CENTER_Y, 130);
+        gradient.addColorStop(0, 'rgba(253, 224, 71, 0.22)');
+        gradient.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(CENTER_X, CENTER_Y, 130, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (weather.id === 'rain') {
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.5)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 28; i++) {
+          const rx = Math.random() * CW;
+          const ry = Math.random() * CH;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 5, ry + 14);
+          ctx.stroke();
+        }
+      }
+
+      if (weather.id === 'snow') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        for (let i = 0; i < 28; i++) {
+          const sx = (Math.sin(Date.now() / 800 + i) * CW + CW) % CW;
+          const sy = (Date.now() / 15 + i * 25) % CH;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2 + (i % 2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    /* Large Clickable In-Map UI Bubble (No abbreviations) */
+    function drawLargeLaneBubble(laneId, x, y) {
+      const lane = GameState.lanes[laneId];
+
+      const bw = 150;
+      const bh = 36;
+
+      let borderColor = '#38bdf8';
+      if (laneId === 'B') borderColor = '#10b981';
+      if (laneId === 'C') borderColor = '#ec4899';
+      if (lane.count > CONFIG.CONGESTION_WARN) borderColor = '#ef4444';
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(x - bw/2, y - bh/2, bw, bh, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+
+      // No abbreviations - full clear icon + name + count
+      let alertIcon = '🚗 ';
+      if (lane.crash) alertIcon = '💥 ';
+      else if (lane.emergency === 'ambulance') alertIcon = '🚑 ';
+      else if (lane.emergency === 'police') alertIcon = '🚓 ';
+
+      ctx.fillText(`${alertIcon}Lane ${laneId}: ${lane.count} cars`, x, y + 4);
+    }
+
+    /* Clickable In-Map Lane Bubble Handler */
+    canvas.addEventListener('click', (e) => {
+      if (GameState.phase !== 'PLANNING') return;
+
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = CW / rect.width;
+      const scaleY = CH / rect.height;
+      const clickX = (e.clientX - rect.left) * scaleX;
+      const clickY = (e.clientY - rect.top) * scaleY;
+
+      for (const [laneId, box] of Object.entries(BubbleBoxes)) {
+        if (clickX >= box.x && clickX <= box.x + box.w &&
+            clickY >= box.y && clickY <= box.y + box.h) {
+          addStepToSequence(laneId);
+          break;
+        }
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = CW / rect.width;
+      const scaleY = CH / rect.height;
+      const mx = (e.clientX - rect.left) * scaleX;
+      const my = (e.clientY - rect.top) * scaleY;
+
+      let hoveringBubble = false;
+      for (const box of Object.values(BubbleBoxes)) {
+        if (mx >= box.x && mx <= box.x + box.w && my >= box.y && my <= box.y + box.h) {
+          hoveringBubble = true;
+          break;
+        }
+      }
+      canvas.style.cursor = (hoveringBubble && GameState.phase === 'PLANNING') ? 'pointer' : 'default';
+    });
+
+    /* =========================================================
+       UI UPDATES, FEED & TELEMETRY
+       ========================================================= */
+    function updateUI() {
+      heartsContainer.innerHTML = '';
+      for (let i = 1; i <= 3; i++) {
+        const span = document.createElement('span');
+        span.className = 'heart-icon';
+        if (GameState.hearts >= i) {
+          span.textContent = '❤️';
+        } else if (GameState.hearts >= i - 0.5) {
+          span.textContent = '💔';
+        } else {
+          span.textContent = '🖤';
+        }
+        heartsContainer.appendChild(span);
+      }
+
+      waveVal.textContent = GameState.wave;
+      if (perfectWavesVal) perfectWavesVal.textContent = GameState.perfectWavesCount;
+      scoreVal.textContent = GameState.score;
+
+      badgeA.textContent = `${GameState.lanes.A.count} cars`;
+      badgeB.textContent = `${GameState.lanes.B.count} cars`;
+      badgeC.textContent = `${GameState.lanes.C.count} cars`;
+
+      const isPlanning = (GameState.phase === 'PLANNING');
+      btnLaneA.disabled = !isPlanning;
+      btnLaneB.disabled = !isPlanning;
+      btnLaneC.disabled = !isPlanning;
+      btnHold.disabled = !isPlanning;
+      btnExecute.disabled = (!isPlanning || GameState.plannedSequence.length === 0);
+
+      updateSideTelemetry();
+
+      let diffBracket = 'Beginner';
+      if (GameState.wave >= 30) diffBracket = 'MAX DIFFICULTY 🔥';
+      else if (GameState.wave >= 25) diffBracket = 'Extreme Crisis';
+      else if (GameState.wave >= 20) diffBracket = 'Severe Gridlock';
+      else if (GameState.wave >= 15) diffBracket = 'High Intensity';
+      else if (GameState.wave >= 10) diffBracket = 'Advanced';
+      else if (GameState.wave >= 5) diffBracket = 'Intermediate';
+
+      timerVal.textContent = `${GameState.planningTimerRemaining}s`;
+
+      if (GameState.phase === 'PLANNING') {
+        const isUrgent = GameState.planningTimerRemaining <= 10;
+        phaseBanner.className = isUrgent ? 'phase-banner urgent-timer' : 'phase-banner';
+        const stageText = GameState.isMultiStageWave ? ` [Stage ${GameState.stageNumber}/2]` : '';
+        phaseTitle.textContent = `⏸️ PLANNING (W${GameState.wave}${stageText} - ${diffBracket})`;
+        timerBadge.style.display = 'flex';
+      } else if (GameState.phase === 'EXECUTING') {
+        phaseBanner.className = 'phase-banner execution';
+        phaseTitle.textContent = `⚡ Execution Phase`;
+        timerBadge.style.display = 'none';
+      }
+
+      renderSequenceChips();
+    }
+
+    function getLanePriorityScore(laneId) {
+      const lane = GameState.lanes[laneId];
+      let score = lane.count * 1;
+      if (lane.emergency) score += 100;
+      if (lane.crash) score -= 999;
+      return score;
+    }
+
+    function updateSideTelemetry() {
+      updateSingleCard('A', sideSignalA, sideCountA, sideBadgeA, sideMeterA);
+      updateSingleCard('B', sideSignalB, sideCountB, sideBadgeB, sideMeterB);
+      updateSingleCard('C', sideSignalC, sideCountC, sideBadgeC, sideMeterC);
+    }
+
+    function updateSingleCard(id, elSig, elCount, elBadge, elMeter) {
+      const lane = GameState.lanes[id];
+      elSig.textContent = lane.signal;
+      elSig.style.color = (lane.signal === 'GREEN') ? '#22c55e' : ((lane.signal === 'HOLD') ? '#f59e0b' : '#ef4444');
+      elCount.textContent = lane.count;
+
+      const pct = Math.min(100, Math.round((lane.count / CONFIG.MAX_CARS) * 100));
+      elMeter.style.width = `${pct}%`;
+      elMeter.style.background = (pct > 70) ? '#ef4444' : ((pct > 40) ? '#f59e0b' : '#22c55e');
+
+      if (lane.crash) {
+        elBadge.innerHTML = '<span style="color:#ef4444;">💥 Crash Blocked</span>';
+      } else if (lane.emergency === 'ambulance') {
+        elBadge.innerHTML = `<span style="color:#38bdf8;">🚑 Ambulance</span>`;
+      } else if (lane.emergency === 'police') {
+        elBadge.innerHTML = `<span style="color:#818cf8;">🚓 Police</span>`;
+      } else {
+        elBadge.textContent = 'Normal';
+      }
+    }
+
+    /* Log Events to Left Incident Feed (Enriched Layout with Timestamps) */
+    function addFeedItem(type, title, desc) {
+      const item = document.createElement('div');
+      item.className = `feed-item alert-${type}`;
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      item.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="color:#f1f5f9; display:flex; align-items:center; gap:5px;">${title}</strong>
+          <span style="font-size:10px; color:#64748b; font-weight:700;">W${GameState.wave} • ${timeStr}</span>
+        </div>
+        <span style="color:#cbd5e1; font-size:12px; margin-top:2px;">${desc}</span>
+      `;
+      feedList.insertBefore(item, feedList.firstChild);
+
+      // Keep up to 25 items in feed
+      while (feedList.children.length > 25) {
+        feedList.removeChild(feedList.lastChild);
+      }
+    }
+
+    /* Sequence Chips with Drag-and-Drop and Removal */
+    function renderSequenceChips() {
+      sequenceSlots.innerHTML = '';
+      if (GameState.plannedSequence.length === 0) {
+        sequenceSlots.innerHTML = '<span style="font-size:11px; color:#64748b;">Plan: [Click lane button or canvas bubble]</span>';
+        return;
+      }
+
+      GameState.plannedSequence.forEach((step, idx) => {
+        const chip = document.createElement('div');
+        chip.className = `seq-chip chip-${step.toLowerCase()}`;
+        chip.draggable = (GameState.phase === 'PLANNING');
+        chip.dataset.index = idx;
+
+        if (GameState.phase === 'EXECUTING' && GameState.currentStepIdx === idx) {
+          chip.classList.add('active-step');
+        }
+
+        chip.innerHTML = `
+          <span>#${idx + 1}: ${step === 'HOLD' ? 'HOLD' : 'LANE ' + step}</span>
+          ${GameState.phase === 'PLANNING' ? `<span class="seq-chip-remove" title="Remove step">✕</span>` : ''}
+        `;
+
+        if (GameState.phase === 'PLANNING') {
+          // Remove button
+          const removeBtn = chip.querySelector('.seq-chip-remove');
+          removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sound.click();
+            GameState.plannedSequence.splice(idx, 1);
+            updateUI();
+          });
+
+          // HTML5 Drag-and-Drop reordering
+          chip.addEventListener('dragstart', (e) => {
+            e.dataTransfer.setData('text/plain', idx);
+          });
+          chip.addEventListener('dragover', (e) => {
+            e.preventDefault();
+          });
+          chip.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
+            const toIdx = idx;
+            if (fromIdx !== toIdx) {
+              const moved = GameState.plannedSequence.splice(fromIdx, 1)[0];
+              GameState.plannedSequence.splice(toIdx, 0, moved);
+              sound.click();
+              updateUI();
+            }
+          });
+        }
+
+        sequenceSlots.appendChild(chip);
+      });
+    }
+
+    function showToast(msg, duration = 3000) {
+      toastMsg.textContent = msg;
+      toastWarning.style.display = 'flex';
+      setTimeout(() => {
+        toastWarning.style.display = 'none';
+      }, duration);
+    }
+
+    /* =========================================================
+       PLANNING TIMER & LIVE PLANNING EVENTS
+       ========================================================= */
+    /* Difficulty step tier every 5 waves after Wave 15, capped at Wave 30 (Max = 4) */
+    function getPost15Tier(wave = GameState.wave) {
+      if (wave < 15) return 0;
+      return Math.min(4, Math.floor((wave - 15) / 5) + 1);
+    }
+
+    function startPlanningTimer() {
+      clearInterval(GameState.planningTimerInterval);
+
+      if (GameState.wave < 5) GameState.planningTimerMax = 60;
+      else if (GameState.wave < 10) GameState.planningTimerMax = 50;
+      else if (GameState.wave < 15) GameState.planningTimerMax = 40;
+      else if (GameState.wave < 20) GameState.planningTimerMax = 30;
+      else if (GameState.wave < 25) GameState.planningTimerMax = 28;
+      else if (GameState.wave < 30) GameState.planningTimerMax = 25;
+      else GameState.planningTimerMax = 22;
+
+      GameState.planningTimerRemaining = GameState.planningTimerMax;
+      updateUI();
+
+      scheduleLivePlanningEvents();
+
+      GameState.planningTimerInterval = setInterval(() => {
+        if (GameState.phase !== 'PLANNING' || GameState.isGameOver) {
+          clearInterval(GameState.planningTimerInterval);
+          return;
+        }
+
+        GameState.planningTimerRemaining--;
+        updateUI();
+
+        if (GameState.planningTimerRemaining <= 0) {
+          clearInterval(GameState.planningTimerInterval);
+          if (GameState.plannedSequence.length > 0) {
+            showToast('⏱️ Time expired! Auto-executing plan!');
+            startExecution();
+          } else {
+            deductHearts(0.5, 'Planning time expired! Indecision penalty (-0.5 Heart)');
+            GameState.plannedSequence = ['HOLD'];
+            startExecution(true);
+          }
+        }
+      }, 1000);
+    }
+
+    /* Live events occur only during the planning phase so player can account for them */
+    function scheduleLivePlanningEvents() {
+      const tier = getPost15Tier();
+      const liveChance = 0.65 + tier * 0.08; // Up to 97% at Wave 30
+      if (GameState.wave >= 3 && Math.random() < liveChance) {
+        const delay = 3500 + Math.random() * 4500;
+        setTimeout(() => {
+          if (GameState.phase === 'PLANNING' && !GameState.isGameOver) {
+            triggerLivePlanningEvent();
+          }
+        }, delay);
+      }
+      // Waves 20+ can receive a second live traffic event during planning
+      if (tier >= 2 && Math.random() < (0.25 + tier * 0.12)) {
+        const secondDelay = 8500 + Math.random() * 4500;
+        setTimeout(() => {
+          if (GameState.phase === 'PLANNING' && !GameState.isGameOver) {
+            triggerLivePlanningEvent();
+          }
+        }, secondDelay);
+      }
+    }
+
+    function triggerLivePlanningEvent() {
+      const lanesList = ['A', 'B', 'C'].filter(id => !GameState.lanes[id].crash);
+      if (lanesList.length === 0) return;
+
+      const tier = getPost15Tier();
+      const hasEmergency = ['A', 'B', 'C'].some(id => GameState.lanes[id].emergency);
+      const chosen = lanesList[Math.floor(Math.random() * lanesList.length)];
+      const allowEmergency = !(GameState.wave <= 5 && hasEmergency);
+      const emergencyRate = 0.45 + tier * 0.05; // Up to 65% at Wave 30
+      const isEmergency = (allowEmergency && Math.random() < emergencyRate && !GameState.lanes[chosen].emergency && !GameState.lanes[chosen].recentlyCrashed);
+
+      if (isEmergency) {
+        const type = (Math.random() < 0.5) ? 'ambulance' : 'police';
+        GameState.lanes[chosen].emergency = type;
+        GameState.lanes[chosen].count += 2 + Math.floor(tier / 2);
+        sound.siren();
+        showToast(`🚨 LIVE UPDATE: ${type.toUpperCase()} arrived at Lane ${chosen}! Account for it now!`);
+        addFeedItem('dispatch', `Live ${type.toUpperCase()}`, `Dispatched to Lane ${chosen}. Prioritize before executing!`);
+        checkMechanicIntro(type);
+      } else {
+        const surge = 2 + tier + Math.floor(Math.random() * (3 + Math.floor(tier / 2)));
+        GameState.lanes[chosen].count += surge;
+        sound.whoosh();
+        showToast(`⚡ LIVE UPDATE: +${surge} cars joined Lane ${chosen}!`);
+        addFeedItem('dispatch', `Traffic Surge`, `+${surge} vehicles queued on Lane ${chosen}.`);
+      }
+      updateUI();
+    }
+
+    /* =========================================================
+       SEQUENCE PLANNING
+       ========================================================= */
+    function addStepToSequence(laneId) {
+      if (GameState.phase !== 'PLANNING') return;
+      sound.click();
+
+      if (GameState.plannedSequence.length >= GameState.maxSteps) {
+        showToast(`Maximum ${GameState.maxSteps} step(s) for Wave ${GameState.wave}. Press Clear or Execute!`);
+        return;
+      }
+
+      if (laneId !== 'HOLD' && GameState.lanes[laneId].crash) {
+        sound.penalty();
+        triggerWaveFlash('red');
+        showToast(`⛔ SAFETY RULE: Lane ${laneId} has an accident! Never give green to a crash!`);
+        return;
+      }
+
+      GameState.plannedSequence.push(laneId);
+      updateUI();
+    }
+
+    clearSeqBtn.addEventListener('click', () => {
+      if (GameState.phase !== 'PLANNING') return;
+      sound.click();
+      GameState.plannedSequence = [];
+      updateUI();
+    });
+
+    btnLaneA.addEventListener('click', () => addStepToSequence('A'));
+    btnLaneB.addEventListener('click', () => addStepToSequence('B'));
+    btnLaneC.addEventListener('click', () => addStepToSequence('C'));
+    btnHold.addEventListener('click', () => addStepToSequence('HOLD'));
+
+    /* =========================================================
+       EXECUTION & DUAL-LINE TRAFFIC FLOW (Front-First Car Drain)
+       ========================================================= */
+    btnExecute.addEventListener('click', () => {
+      if (GameState.phase !== 'PLANNING' || GameState.plannedSequence.length === 0) return;
+      startExecution();
+    });
+
+    function triggerWaveFlash(color) {
+      [wavePill, waveFlashOverlay].forEach(el => {
+        if (!el) return;
+        el.classList.remove('flash-red', 'flash-green');
+        void el.offsetWidth;
+        if (color === 'red' || color === 'green') {
+          el.classList.add(`flash-${color}`);
+        }
+      });
+    }
+
+    function evaluateIfPerfectSequence(playerSeq) {
+      if (!playerSeq || playerSeq.length === 0) return false;
+      const steps = GameState.maxSteps;
+      const carsPerStep = Math.floor(CONFIG.STEP_DURATION_MS / CONFIG.CAR_CLEAR_RATE_MS);
+
+      const initSnapshot = {
+        A: { count: GameState.lanes.A.count, emergency: GameState.lanes.A.emergency, crash: GameState.lanes.A.crash },
+        B: { count: GameState.lanes.B.count, emergency: GameState.lanes.B.emergency, crash: GameState.lanes.B.crash },
+        C: { count: GameState.lanes.C.count, emergency: GameState.lanes.C.emergency, crash: GameState.lanes.C.crash }
+      };
+
+      function scoreSequence(seq) {
+        const sim = {
+          A: { ...initSnapshot.A },
+          B: { ...initSnapshot.B },
+          C: { ...initSnapshot.C }
+        };
+        let totalScore = 0;
+
+        for (let i = 0; i < seq.length; i++) {
+          const choice = seq[i];
+          const urgency = (steps - i + 1);
+          if (choice === 'HOLD') continue;
+
+          const lane = sim[choice];
+          if (lane.crash) return -999999;
+
+          const countBefore = lane.count;
+          const cleared = Math.min(lane.count, carsPerStep);
+          lane.count -= cleared;
+
+          if (lane.emergency && cleared > 0) {
+            totalScore += 1000 * urgency;
+            lane.emergency = null;
+          }
+
+          totalScore += cleared * 10;
+          totalScore += countBefore * 0.05 * urgency;
+        }
+        return totalScore;
+      }
+
+      const options = ['A', 'B', 'C', 'HOLD'];
+      let bestScore = -Infinity;
+
+      function search(cur) {
+        if (cur.length > 0) {
+          const s = scoreSequence(cur);
+          if (s > bestScore) bestScore = s;
+        }
+        if (cur.length >= steps) return;
+        for (const opt of options) {
+          cur.push(opt);
+          search(cur);
+          cur.pop();
+        }
+      }
+      search([]);
+
+      const playerScore = scoreSequence(playerSeq);
+      return bestScore >= 0 && playerScore >= bestScore - 0.001;
+    }
+
+    function startExecution(isTimeoutFallback = false) {
+      clearInterval(GameState.planningTimerInterval);
+
+      GameState.wrongMoveThisExecution = isTimeoutFallback;
+      GameState.wasLastExecutionPerfect = !isTimeoutFallback && evaluateIfPerfectSequence(GameState.plannedSequence);
+
+      // Multi-sequence priority check: first step must be the highest-priority lane (unless tied)
+      if (!isTimeoutFallback && GameState.maxSteps > 1 && GameState.plannedSequence.length > 0) {
+        const scores = {
+          A: getLanePriorityScore('A'),
+          B: getLanePriorityScore('B'),
+          C: getLanePriorityScore('C')
+        };
+        const maxPriority = Math.max(scores.A, scores.B, scores.C);
+        const topLanes = ['A', 'B', 'C'].filter(id => scores[id] === maxPriority);
+        const allCrashed = ['A', 'B', 'C'].every(id => GameState.lanes[id].crash);
+        const firstChoice = GameState.plannedSequence[0];
+
+        if (!allCrashed && topLanes.length === 1 && firstChoice !== topLanes[0]) {
+          GameState.wrongMoveThisExecution = true;
+          GameState.wasLastExecutionPerfect = false;
+          deductHearts(0.5, `Priority error! Lane ${topLanes[0]} needed clearing first. (-0.5 Heart)`);
+          GameState.penaltiesThisTurn++;
+          const chosenLabel = (firstChoice === 'HOLD') ? 'HOLD' : `Lane ${firstChoice}`;
+          addFeedItem('penalty', `Priority Violation`, `Started with ${chosenLabel} instead of highest-priority Lane ${topLanes[0]}. -0.5 Heart.`);
+          if (GameState.isGameOver) return;
+        }
+      }
+
+      GameState.phase = 'EXECUTING';
+      GameState.currentStepIdx = 0;
+      updateUI();
+      sound.whoosh();
+
+      executeCurrentStep();
+    }
+
+    function executeCurrentStep() {
+      if (GameState.isGameOver) return;
+
+      if (GameState.currentStepIdx >= GameState.plannedSequence.length) {
+        finishExecutionTurn();
+        return;
+      }
+
+      const activeLaneId = GameState.plannedSequence[GameState.currentStepIdx];
+
+      ['A', 'B', 'C'].forEach(id => {
+        if (activeLaneId === 'HOLD') {
+          GameState.lanes[id].signal = 'RED';
+        } else {
+          GameState.lanes[id].signal = (id === activeLaneId) ? 'GREEN' : 'RED';
+        }
+      });
+      updateUI();
+
+      const targetLane = (activeLaneId !== 'HOLD') ? GameState.lanes[activeLaneId] : null;
+      let clearToggle = 0;
+
+      const clearTimer = setInterval(() => {
+        if (GameState.phase !== 'EXECUTING' || GameState.isGameOver) {
+          clearInterval(clearTimer);
+          return;
+        }
+
+        if (targetLane && targetLane.count > 0 && !targetLane.crash) {
+          syncLaneQueues(activeLaneId);
+
+          let sublaneChoice = (clearToggle++ % 2);
+          if (targetLane.emergency) {
+            sublaneChoice = (targetLane.sublanes[0].length > 0) ? 0 : 1;
+          } else if (targetLane.sublanes[sublaneChoice].length === 0) {
+            sublaneChoice = (sublaneChoice === 0) ? 1 : 0;
+          }
+
+          // Clear the FRONT-MOST car in that sublane and slide rear cars forward
+          const frontCar = targetLane.sublanes[sublaneChoice].shift();
+          targetLane.slideOffsets[sublaneChoice] = 28;
+          targetLane.count--;
+          GameState.score += 10;
+
+          // Spawn that exact front car departing from the front stopline!
+          spawnFrontFirstCar(activeLaneId, sublaneChoice, targetLane.emergency, frontCar ? frontCar.seed : 0);
+
+          if (targetLane.emergency) {
+            sound.success();
+            GameState.score += 150;
+            showToast(`✅ ${targetLane.emergency.toUpperCase()} cleared safely! (+150 pts)`);
+            addFeedItem('dispatch', `Priority Cleared`, `${targetLane.emergency.toUpperCase()} cleared safely. +150 Bonus Points!`);
+            targetLane.emergency = null;
+            targetLane.turnsWaiting = 0;
+          }
+
+          updateUI();
+        }
+      }, CONFIG.CAR_CLEAR_RATE_MS);
+
+      setTimeout(() => {
+        clearInterval(clearTimer);
+
+        ['A', 'B', 'C'].forEach(id => GameState.lanes[id].signal = 'YELLOW');
+        updateUI();
+
+        setTimeout(() => {
+          if (!GameState.isGameOver) {
+            GameState.currentStepIdx++;
+            executeCurrentStep();
+          }
+        }, 350);
+
+      }, CONFIG.STEP_DURATION_MS);
+    }
+
+    /* Spawn Cars Starting From Stop-Line with Tuned C-to-B Turn Arc */
+    function spawnFrontFirstCar(laneId, sublaneIndex, emergencyType, seed = 0) {
+      let startX, startY, startAngle;
+      let isTurning = false, ctrlX = 0, ctrlY = 0, targetX = 0, targetY = 0, targetAngle = 0;
+
+      if (laneId === 'A') {
+        // Depart from front stopline at West approach
+        startX = CENTER_X - ROAD_W/2;
+        startAngle = 0;
+
+        if (sublaneIndex === 0) {
+          // A1 (Left line) ➔ Lane C (East)
+          startY = CENTER_Y + ROAD_W/8;
+          targetX = CW + 40;
+          targetY = CENTER_Y + ROAD_W/8;
+          isTurning = false;
+        } else {
+          // A2 (Right line) ⤵ Lane B (South)
+          startY = CENTER_Y + 3*ROAD_W/8;
+          isTurning = true;
+          ctrlX = CENTER_X - ROAD_W/4;
+          ctrlY = CENTER_Y + ROAD_W/4;
+          targetX = CENTER_X - ROAD_W/4;
+          targetY = CH + 40;
+          targetAngle = Math.PI / 2;
+        }
+
+      } else if (laneId === 'B') {
+        // Depart from front stopline at South approach
+        startY = CENTER_Y + ROAD_W/2;
+        startAngle = -Math.PI / 2;
+
+        if (sublaneIndex === 0) {
+          // B1 (Left line) ⤹ Lane A (West)
+          startX = CENTER_X + ROAD_W/8;
+          isTurning = true;
+          ctrlX = CENTER_X;
+          ctrlY = CENTER_Y;
+          targetX = -40;
+          targetY = CENTER_Y - ROAD_W/8;
+          targetAngle = Math.PI;
+        } else {
+          // B2 (Right line) ⤸ Lane C (East)
+          startX = CENTER_X + 3*ROAD_W/8;
+          isTurning = true;
+          ctrlX = CENTER_X + ROAD_W/4;
+          ctrlY = CENTER_Y + ROAD_W/4;
+          targetX = CW + 40;
+          targetY = CENTER_Y + 3*ROAD_W/8;
+          targetAngle = 0;
+        }
+
+      } else if (laneId === 'C') {
+        // Depart from front stopline at East approach
+        startX = CENTER_X + ROAD_W/2;
+        startAngle = Math.PI;
+
+        if (sublaneIndex === 0) {
+          // C1 (Left line) ⤷ Lane B (South) - TUNED & ALIGNED TO THE LEFT
+          startY = CENTER_Y - ROAD_W/8;
+          isTurning = true;
+          // Arcs smoothly to the left into the South outbound lane
+          ctrlX = CENTER_X - 40;
+          ctrlY = CENTER_Y + 30;
+          targetX = CENTER_X - ROAD_W/4; // Aligns centered in the southbound lane
+          targetY = CH + 40;
+          targetAngle = Math.PI / 2;
+        } else {
+          // C2 (Right line) ⬅ Lane A (West straight)
+          startY = CENTER_Y - 3*ROAD_W/8;
+          targetX = -40;
+          targetY = CENTER_Y - 3*ROAD_W/8;
+          isTurning = false;
+        }
+      }
+
+      GameState.movingCars.push({
+        startX, startY, startAngle,
+        isTurning, ctrlX, ctrlY, targetX, targetY, targetAngle,
+        angle: startAngle,
+        progress: 0,
+        speed: 0.08,
+        type: emergencyType || 'car',
+        seed: seed
+      });
+    }
+
+    /* =========================================================
+       WAVE RESOLUTION & MULTI-EXECUTION (Wave 15+)
+       ========================================================= */
+    function finishExecutionTurn() {
+      ['A', 'B', 'C'].forEach(id => GameState.lanes[id].signal = 'RED');
+      GameState.plannedSequence = [];
+
+      if (GameState.isGameOver) return;
+
+      // Flash green fade only when the executed sequence was the best optimal sequence with zero wrong moves
+      if (!GameState.wrongMoveThisExecution && GameState.wasLastExecutionPerfect) {
+        triggerWaveFlash('green');
+      }
+
+      // Clear Crashes
+      ['A', 'B', 'C'].forEach(id => {
+        const lane = GameState.lanes[id];
+        if (lane.crash) {
+          lane.crash = false;
+          lane.recentlyCrashed = true;
+          showToast(`🚜 Tow truck cleared accident on Lane ${id}`);
+          addFeedItem('dispatch', `Accident Cleared`, `Tow truck reopened Lane ${id}.`);
+        } else {
+          lane.recentlyCrashed = false;
+        }
+      });
+
+      // Wave 15+ Multi-Execution Phase Handling:
+      // If Wave >= 15 and currently in Stage 1 of a multi-stage crisis wave, keep cars intact and do Stage 2!
+      if (GameState.wave >= 15 && GameState.isMultiStageWave && GameState.stageNumber === 1) {
+        GameState.stage1Perfect = (!GameState.wrongMoveThisExecution && GameState.wasLastExecutionPerfect);
+        GameState.stageNumber = 2;
+        showToast('⚠️ CRISIS STAGE 2: Traffic retained! Plan your second response!');
+        addFeedItem('dispatch', `Stage 2 Continuing`, `Wave ${GameState.wave} crisis unresolved. Immediate second plan required!`);
+        GameState.phase = 'PLANNING';
+        updateUI();
+        startPlanningTimer();
+        return;
+      }
+
+      // Normal Wave Finish / Stage 2 Finish:
+      const isWavePerfect = (
+        GameState.penaltiesThisTurn === 0 &&
+        !GameState.wrongMoveThisExecution &&
+        GameState.wasLastExecutionPerfect &&
+        (!GameState.isMultiStageWave || GameState.stage1Perfect)
+      );
+
+      if (isWavePerfect) {
+        GameState.perfectWavesCount++;
+        if (GameState.perfectWavesCount >= 5) {
+          GameState.perfectWavesCount = 0;
+          if (GameState.hearts < 3.0) {
+            regainHearts(0.5, '5 Perfect Waves completed!');
+          } else {
+            GameState.score += 100;
+            sound.heal();
+            showToast('💚 5 PERFECT WAVES! Full Hearts (3/3) +100 Bonus Points!');
+            addFeedItem('heal', '5 Perfect Waves', 'Completed 5 perfect waves at full hearts! +100 Bonus Points.');
+          }
+        } else {
+          addFeedItem('heal', `Perfect Wave (${GameState.perfectWavesCount}/5)`, `Optimal sequence! ${5 - GameState.perfectWavesCount} more perfect wave(s) to recover +0.5 Heart.`);
+        }
+      }
+      GameState.stage1Perfect = true;
+      GameState.penaltiesThisTurn = 0;
+
+      const nextWave = GameState.wave + 1;
+
+      // Check Milestone popups (Supports queuing!)
+      if (nextWave === 5 && !GameState.seenMechanics.wave5) {
+        GameState.seenMechanics.wave5 = true;
+        enqueueModal(
+          "🎖️ WAVE 5: INTERMEDIATE OPERATOR!",
+          "Great job passing the beginner waves! You can now queue <strong>2-Step Signal Sequences</strong> (e.g. Lane A then Lane B).<br><br>⚖️ <strong>Multi-Sequence Priority Rule:</strong><br>Always put the highest-priority lane <strong>1st</strong> (emergencies first, then heaviest traffic, never crashes) or you lose <strong>-0.5 Heart</strong>!"
+        );
+      } else if (nextWave === 10 && !GameState.seenMechanics.wave10) {
+        GameState.seenMechanics.wave10 = true;
+        enqueueModal(
+          "⭐ WAVE 10: ADVANCED COMMANDER!",
+          "Heavy commuter hours! You can now build <strong>3-Step Sequences</strong>. Additionally, planning timers are tighter and dynamic live events challenge your foresight!"
+        );
+      } else if (nextWave === 15 && !GameState.seenMechanics.wave15) {
+        GameState.seenMechanics.wave15 = true;
+        enqueueModal(
+          "🔥 WAVE 15: HIGH INTENSITY ESCALATION!",
+          "Gridlock intensifies! You can now queue <strong>4-Step Signal Sequences</strong> and will face <strong>Multi-Stage Continuing Waves</strong>.<br><br>📈 Every 5 waves from here, traffic, car counts, and outliers escalate until Wave 30!"
+        );
+      } else if (nextWave === 20 && !GameState.seenMechanics.wave20) {
+        GameState.seenMechanics.wave20 = true;
+        enqueueModal(
+          "⚠️ WAVE 20: SEVERE GRIDLOCK TIER!",
+          "Difficulty stepped up! Heavier car arrivals, higher emergency/accident rates, and double live-planning updates can strike in the same turn!"
+        );
+      } else if (nextWave === 25 && !GameState.seenMechanics.wave25) {
+        GameState.seenMechanics.wave25 = true;
+        enqueueModal(
+          "🚨 WAVE 25: EXTREME CRISIS TIER!",
+          "Extreme congestion incoming! Tighter 25s planning timers, surging car loads, and frequent roadside emergencies!"
+        );
+      } else if (nextWave === 30 && !GameState.seenMechanics.wave30) {
+        GameState.seenMechanics.wave30 = true;
+        enqueueModal(
+          "👑 WAVE 30: MAXIMUM DIFFICULTY UNLOCKED!",
+          "You've reached <strong>MAX DIFFICULTY</strong>!<br><br>• <strong>5-Step Signal Sequences</strong> are now unlocked!<br>• Peak traffic volume, fastest 22s timers, and maximum outlier rates!"
+        );
+      }
+
+      // Scenario Clear Break Transition
+      GameState.phase = 'TRANSITION';
+      scenarioSub.textContent = `Scenario ${GameState.wave} Cleared! Preparing Wave ${nextWave}...`;
+      scenarioOverlay.classList.add('active');
+
+      setTimeout(() => {
+        scenarioOverlay.classList.remove('active');
+        ['A', 'B', 'C'].forEach(id => {
+          if (!GameState.lanes[id].emergency) {
+            GameState.lanes[id].count = 0;
+          }
+        });
+        advanceToWave(nextWave);
+      }, 1600);
+    }
+
+    function advanceToWave(nextWave) {
+      GameState.wave = nextWave;
+      GameState.score += (GameState.wave * 50);
+
+      // In Wave 15+, alternate multi-stage crisis waves
+      GameState.isMultiStageWave = (GameState.wave >= 15 && GameState.wave % 2 === 1);
+      GameState.stageNumber = 1;
+
+      GameState.weatherIndex = (GameState.weatherIndex + 1) % WEATHER_CYCLES.length;
+      weatherLabel.textContent = WEATHER_CYCLES[GameState.weatherIndex].name;
+
+      if (GameState.wave < 5) {
+        GameState.maxSteps = 1;
+      } else if (GameState.wave < 10) {
+        GameState.maxSteps = 2;
+      } else if (GameState.wave < 15) {
+        GameState.maxSteps = 3;
+      } else if (GameState.wave < 30) {
+        GameState.maxSteps = 4;
+      } else {
+        GameState.maxSteps = 5;
+      }
+
+      // Waves 1-14 scale smoothly; after Wave 15, scale in 5-wave difficulty tiers up to Wave 30 (tier 4 max)
+      const tier = getPost15Tier();
+      const baseArrival = 3 + Math.floor(Math.min(GameState.wave, 14) * 0.7) + (tier * 2);
+      const randomSpread = 3 + Math.floor(tier / 2);
+      ['A', 'B', 'C'].forEach(id => {
+        const arrival = baseArrival + Math.floor(Math.random() * randomSpread);
+        GameState.lanes[id].count += arrival;
+
+        if (GameState.lanes[id].count >= CONFIG.MAX_CARS) {
+          triggerGameOver(`TOTAL GRIDLOCK: Lane ${id} hit ${CONFIG.MAX_CARS} vehicles!`);
+          return;
+        }
+
+        if (GameState.lanes[id].count >= CONFIG.CONGESTION_WARN) {
+          deductHearts(0.5, `Heavy congestion in Lane ${id}! (${GameState.lanes[id].count} cars)`);
+          GameState.penaltiesThisTurn++;
+          addFeedItem('penalty', `Heavy Congestion`, `Lane ${id} reached ${GameState.lanes[id].count} vehicles. -0.5 Heart.`);
+        }
+      });
+
+      if (GameState.isGameOver) return;
+
+      // Higher Event Rates (preserving ratio: Crash rarest, Police rarer, Ambulance occasional)
+      spawnCalibratedEvents();
+
+      GameState.phase = 'PLANNING';
+      updateUI();
+      startPlanningTimer();
+    }
+
+    /* Calibrated Event Frequencies (Scale up every 5 waves after Wave 15 up to Wave 30 max) */
+    function spawnCalibratedEvents() {
+      const tier = getPost15Tier(); // 0 before W15, then 1 (W15), 2 (W20), 3 (W25), 4 MAX (W30+)
+
+      // 1. Crash (RAREST: 7% -> 14% by W14, then +3% per 5-wave tier up to 26% at W30+)
+      const crashChance = 0.07 + Math.min(0.07, GameState.wave * 0.005) + (tier * 0.03);
+      if (Math.random() < crashChance) {
+        const candidateLanes = ['A', 'B', 'C'].filter(id => 
+          !GameState.lanes[id].emergency && 
+          !GameState.lanes[id].crash && 
+          GameState.lanes[id].count > 5
+        );
+        if (candidateLanes.length > 0) {
+          const crashedLane = candidateLanes[Math.floor(Math.random() * candidateLanes.length)];
+          GameState.lanes[crashedLane].crash = true;
+          sound.crash();
+          showToast(`💥 ACCIDENT: Collision on Lane ${crashedLane}!`);
+          addFeedItem('crash', `Crash Collision`, `Lane ${crashedLane} is blocked by an accident! Do not give green.`);
+          checkMechanicIntro('crash');
+        }
+      }
+
+      // First 5 waves: allow at most ONE ambulance or ONE police cruiser across the entire intersection
+      const activeEmergencyCount = ['A', 'B', 'C'].filter(id => GameState.lanes[id].emergency).length;
+      if (GameState.wave <= 5) {
+        if (activeEmergencyCount >= 1) return;
+        const singleEmergencyChance = 0.34;
+        if (Math.random() < singleEmergencyChance) {
+          const validLanes = ['A', 'B', 'C'].filter(id =>
+            !GameState.lanes[id].emergency &&
+            !GameState.lanes[id].crash &&
+            !GameState.lanes[id].recentlyCrashed
+          );
+          if (validLanes.length > 0) {
+            const chosen = validLanes[Math.floor(Math.random() * validLanes.length)];
+            const type = (Math.random() < 0.65) ? 'ambulance' : 'police';
+            GameState.lanes[chosen].emergency = type;
+            GameState.lanes[chosen].turnsWaiting = 0;
+            sound.siren();
+            if (type === 'police') {
+              showToast(`🚓 INCOMING: POLICE CRUISER on Lane ${chosen}!`);
+              addFeedItem('dispatch', `Police Cruiser`, `Inbound on Lane ${chosen}. High priority clearance!`);
+            } else {
+              showToast(`🚑 INCOMING: AMBULANCE on Lane ${chosen}!`);
+              addFeedItem('dispatch', `Ambulance Alert`, `Responding to emergency on Lane ${chosen}. Top priority clearance!`);
+            }
+            checkMechanicIntro(type);
+          }
+        }
+        return;
+      }
+
+      // 2. Police (RARER: 14% -> 23% by W14, then +4% per 5-wave tier up to 39% at W30+)
+      const policeChance = 0.14 + Math.min(0.09, GameState.wave * 0.0065) + (tier * 0.04);
+      if (Math.random() < policeChance) {
+        const validLanes = ['A', 'B', 'C'].filter(id => 
+          !GameState.lanes[id].emergency && 
+          !GameState.lanes[id].crash && 
+          !GameState.lanes[id].recentlyCrashed
+        );
+        if (validLanes.length > 0) {
+          const chosen = validLanes[Math.floor(Math.random() * validLanes.length)];
+          GameState.lanes[chosen].emergency = 'police';
+          GameState.lanes[chosen].turnsWaiting = 0;
+          sound.siren();
+          showToast(`🚓 INCOMING: POLICE CRUISER on Lane ${chosen}!`);
+          addFeedItem('dispatch', `Police Cruiser`, `Inbound on Lane ${chosen}. High priority clearance!`);
+          checkMechanicIntro('police');
+        }
+      }
+
+      // 3. Ambulance (OCCASIONAL: 26% -> 38% by W14, then +5% per 5-wave tier up to 58% at W30+)
+      const ambulanceChance = 0.26 + Math.min(0.12, GameState.wave * 0.0085) + (tier * 0.05);
+      if (Math.random() < ambulanceChance) {
+        const validLanes = ['A', 'B', 'C'].filter(id => 
+          !GameState.lanes[id].emergency && 
+          !GameState.lanes[id].crash && 
+          !GameState.lanes[id].recentlyCrashed
+        );
+        if (validLanes.length > 0) {
+          const chosen = validLanes[Math.floor(Math.random() * validLanes.length)];
+          GameState.lanes[chosen].emergency = 'ambulance';
+          GameState.lanes[chosen].turnsWaiting = 0;
+          sound.siren();
+          showToast(`🚑 INCOMING: AMBULANCE on Lane ${chosen}!`);
+          addFeedItem('dispatch', `Ambulance Alert`, `Responding to emergency on Lane ${chosen}. Top priority clearance!`);
+          checkMechanicIntro('ambulance');
+        }
+      }
+    }
+
+    function checkMechanicIntro(type) {
+      if (type === 'ambulance' && !GameState.seenMechanics.ambulance) {
+        GameState.seenMechanics.ambulance = true;
+        enqueueModal(
+          "🚑 FIRST AMBULANCE DETECTED!",
+          "An <span style='color:#ef4444; font-weight:bold;'>Ambulance</span> is racing to save lives!<br><br>• Give it top priority in your signal plan.<br>• Expediting an ambulance clears the crisis and gives <strong>+150 bonus points</strong>!"
+        );
+      } else if (type === 'police' && !GameState.seenMechanics.police) {
+        GameState.seenMechanics.police = true;
+        enqueueModal(
+          "🚓 FIRST POLICE VEHICLE DETECTED!",
+          "A <span style='color:#38bdf8; font-weight:bold;'>Police Cruiser</span> is responding to high-priority dispatch!<br><br>• Give it top priority and expedite it to claim <strong>+150 bonus points</strong>!"
+        );
+      } else if (type === 'crash' && !GameState.seenMechanics.crash) {
+        GameState.seenMechanics.crash = true;
+        enqueueModal(
+          "💥 FIRST ACCIDENT REPORTED!",
+          "A vehicle <span style='color:#f97316; font-weight:bold;'>Crash</span> has blocked a lane!<br><br>⚠️ <strong>SAFETY PROTOCOL:</strong><br>• NEVER give a green light to a lane with a crash!<br>• Routing traffic into a crash causes a <strong>FULL 1-HEART LOSS</strong>.<br>• Keep the lane Red; a tow truck will clear it after holding."
+        );
+      }
+    }
+
+    /* Modal Queue Management */
+    function enqueueModal(title, body) {
+      modalQueue.push({ title, body });
+      if (!milestoneModal.classList.contains('active')) {
+        showNextModalFromQueue();
+      }
+    }
+
+    function showNextModalFromQueue() {
+      if (modalQueue.length === 0) {
+        milestoneModal.classList.remove('active');
+        return;
+      }
+      const next = modalQueue.shift();
+      milestoneTitle.innerHTML = `<span>🎖️</span> ${next.title}`;
+      milestoneBody.innerHTML = next.body;
+      milestoneModal.classList.add('active');
+    }
+
+    btnMilestoneContinue.addEventListener('click', () => {
+      sound.click();
+      showNextModalFromQueue(); // Opens next queued modal if available
+    });
+
+    /* =========================================================
+       HEARTS: RECOVERY, PENALTIES & GAME OVER
+       ========================================================= */
+    function regainHearts(amount, reason) {
+      if (GameState.isGameOver || GameState.hearts >= 3.0) return;
+      GameState.hearts = Math.min(3.0, GameState.hearts + amount);
+      sound.heal();
+      showToast(`❤️ HEART RECOVERED: ${reason} (Now at ${GameState.hearts} Hearts!)`);
+      addFeedItem('heal', 'Heart Restored', `${reason} +${amount} Heart (Now ${GameState.hearts}/3).`);
+      updateUI();
+    }
+
+    function deductHearts(amount, reason) {
+      if (GameState.isGameOver) return;
+      GameState.wrongMoveThisExecution = true;
+      GameState.hearts = Math.max(0, GameState.hearts - amount);
+      sound.penalty();
+      triggerWaveFlash('red');
+      showToast(`⚠️ PENALTY: ${reason}`);
+      updateUI();
+
+      if (GameState.hearts <= 0) {
+        triggerGameOver(`OUT OF HEARTS: Intersection collapsed under poor management.`);
+      }
+    }
+
+    function triggerGameOver(reason) {
+      GameState.isGameOver = true;
+      clearInterval(GameState.planningTimerInterval);
+      sound.crash();
+
+      if (GameState.score > GameState.highScore) {
+        GameState.highScore = GameState.score;
+        localStorage.setItem('traffic_commander_highscore', GameState.highScore.toString());
+      }
+
+      gameOverReason.textContent = reason;
+      modalWaves.textContent = GameState.wave;
+      modalScore.textContent = GameState.score;
+      modalHighScore.textContent = GameState.highScore;
+      gameOverModal.classList.add('active');
+    }
+
+    btnRestart.addEventListener('click', () => {
+      sound.click();
+      resetGame();
+    });
+
+    function resetGame() {
+      clearInterval(GameState.planningTimerInterval);
+      GameState.hearts = 3.0;
+      GameState.score = 0;
+      GameState.wave = 1;
+      GameState.maxSteps = 1;
+      GameState.isGameOver = false;
+      GameState.phase = 'PLANNING';
+      GameState.isMultiStageWave = false;
+      GameState.stageNumber = 1;
+      GameState.plannedSequence = [];
+      GameState.movingCars = [];
+      GameState.smokeParticles = [];
+      GameState.penaltiesThisTurn = 0;
+      GameState.wrongMoveThisExecution = false;
+      GameState.wasLastExecutionPerfect = false;
+      GameState.perfectWavesCount = 0;
+      GameState.stage1Perfect = true;
+      triggerWaveFlash(null);
+
+      GameState.locationTheme = LOCATION_THEMES[Math.floor(Math.random() * LOCATION_THEMES.length)];
+      themeSelect.value = GameState.locationTheme;
+
+      GameState.lanes.A = { id: 'A', name: 'Lane A', count: 7, emergency: null, crash: false, recentlyCrashed: false, turnsWaiting: 0, signal: 'RED', sublanes: [[], []], slideOffsets: [0, 0] };
+      GameState.lanes.B = { id: 'B', name: 'Lane B', count: 5, emergency: null, crash: false, recentlyCrashed: false, turnsWaiting: 0, signal: 'RED', sublanes: [[], []], slideOffsets: [0, 0] };
+      GameState.lanes.C = { id: 'C', name: 'Lane C', count: 4, emergency: null, crash: false, recentlyCrashed: false, turnsWaiting: 0, signal: 'RED', sublanes: [[], []], slideOffsets: [0, 0] };
+
+      feedList.innerHTML = `
+        <div class="feed-item alert-dispatch">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#f1f5f9;">System Reset</strong>
+            <span style="font-size:10px; color:#64748b; font-weight:700;">Wave 1 • Online</span>
+          </div>
+          <span style="color:#cbd5e1; font-size:12px; margin-top:2px;">Intersection rebooted. Sensors calibrated. Ready for command.</span>
+        </div>
+      `;
+
+      gameOverModal.classList.remove('active');
+      scenarioOverlay.classList.remove('active');
+      modalQueue.length = 0;
+
+      tutorialModal.classList.add('active');
+      updateUI();
+    }
+
+    /* =========================================================
+       INITIAL FLOW & CONTROLS
+       ========================================================= */
+    btnStartGame.addEventListener('click', () => {
+      sound.click();
+      briefingModal.classList.remove('active');
+      tutorialModal.classList.add('active');
+    });
+
+    btnCloseTutorial.addEventListener('click', () => {
+      sound.click();
+      tutorialModal.classList.remove('active');
+      startPlanningTimer();
+    });
+
+    themeSelect.addEventListener('change', (e) => {
+      sound.click();
+      GameState.locationTheme = e.target.value;
+    });
+
+    musicBtn.addEventListener('click', () => {
+      sound.musicEnabled = !sound.musicEnabled;
+      sound.init();
+      if (sound.musicEnabled && !sound.muted) {
+        sound.startMusic();
+        sound.updateMusicGain();
+        musicBtn.textContent = '🎵 Music';
+        musicBtn.style.opacity = '1';
+      } else {
+        sound.stopMusic();
+        musicBtn.textContent = '🎵 Off';
+        musicBtn.style.opacity = '0.65';
+      }
+      sound.click();
+    });
+
+    muteBtn.addEventListener('click', () => {
+      sound.muted = !sound.muted;
+      muteBtn.textContent = sound.muted ? '🔇' : '🔊';
+      if (sound.muted) {
+        sound.stopMusic();
+      } else if (sound.musicEnabled) {
+        sound.init();
+        sound.startMusic();
+        sound.updateMusicGain();
+      }
+    });
+
+    /* =========================================================
+       MAIN RENDER LOOP
+       ========================================================= */
+    function gameLoop() {
+      renderIntersection();
+      requestAnimationFrame(gameLoop);
+    }
+
+    themeSelect.value = GameState.locationTheme;
+    updateUI();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
