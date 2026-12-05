@@ -8,7 +8,7 @@ The program runs interactively in the terminal. You start by configuring the int
 
 * **Interactive Setup:** Evenly distributes cars across lanes `A`, `B`, and `C`, with options to manually move cars, add priority vehicles (`police` or `ambulance`), and flag lane crashes.
 
-* **Algorithm B (Dynamic Priority):** Calculates a Chaos Score for each lane (`+100` ambulance, `+80` police, `+1` per waiting car, `-999` crash). It always gives the green light to the highest-scoring lane—clearing emergency vehicles first and up to 3 cars per turn into the other lanes' exit (`opp`) queues—until total active chaos drops below `15`.
+* **Algorithm B (Dynamic Priority and Equilibrium):** Calculates a Chaos Score for each lane (`+100` ambulance, `+80` police, `+1` per waiting car, `-999` crash). It always gives the green light to the highest-scoring lane—clearing emergency vehicles first and up to 3 cars per turn into the other lanes' exit (`opp`) queues—until total active chaos drops below `15`.
 
 * **Algorithm A (Standard Traffic Cycle):** Takes over once congestion is low, cycling green lights in a fixed `A -> B -> C` order (clearing 2 cars per turn) while skipping any crashed lane.
 
