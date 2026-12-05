@@ -24,3 +24,6 @@ Instructions are given once the program is run.
 python SmartLight.py
 
 ```
+
+
+
