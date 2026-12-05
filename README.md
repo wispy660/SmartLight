@@ -1,6 +1,6 @@
 # SmartLight
 
-A Python-based T-junction traffic light simulator that manages three lanes in a T-junction (`A`, `B`, and `C`) using nested dictionary queues. Instead of relying solely on a fixed timer, the system evaluates real-time lane congestion, emergency vehicles, and roadblocks to decide which lane gets the green light next.
+A Python-based T-junction traffic light simulator that manages three lanes in a T-junction (`A`, `B`, and `C`) using nested dictionary queues. Instead of relying solely on a fixed timer, the system evaluates real-time lane congestion, emergency vehicles, and roadblocks (like crashes) to decide which lane gets the green light next.
 
 The program runs interactively in the terminal. You start by configuring the intersection—setting the number of cars, moving vehicles between lanes, and flagging any police cars, ambulances, or crashes-before handing control over to the automated traffic algorithms and an optional performance benchmark.
 
